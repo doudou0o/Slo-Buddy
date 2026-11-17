@@ -1,3 +1,4 @@
+import {voiceConfig,validateVoice,saveVoiceKey} from './voice-config.mjs';
 import {importHistoricalClues} from './companionship-import.mjs';
 import {companionshipConfig,companionshipDefaults} from './companionship-config.mjs';
 import {scheduledAction} from './chat-schedules.mjs';
@@ -9,15 +10,26 @@ import http from 'node:http';import fs from 'node:fs';import path from 'node:pat
 import {basePersonaStatus} from './persona.mjs';
 import {loadMemory,saveMemory} from './memory.mjs';
 import {mentionTargets} from './mentions.mjs';
-export function startCenter({browserAction,apps,scheduler,manageApp,brokerToken,sendMention,memory,memoryRequests=new Map(),companionship,sendCard,loadConfig=readConfig,saveConfig=writeConfig,port=loadConfig().port}){
+export function startCenter({browserAction,apps,scheduler,manageApp,brokerToken,sendMention,memory,memoryRequests=new Map(),companionship,voiceOutput,sendCard,loadConfig=readConfig,saveConfig=writeConfig,port=loadConfig().port}){
  const token=crypto.randomBytes(24).toString('hex');
+ const voiceChatNames=new Map();
+ async function voiceTargets(){
+  const targets=[];
+  for(const [app,a]of apps){const data=a.store.data;for(const chat of new Set([...Object.keys(data.chats||{}),...(data.groups||[])])){
+   const type=data.groups?.includes(chat)?'group':data.chats?.[chat]?.type;if(!['group','p2p'].includes(type))continue;
+   const cacheKey=app+':'+chat;let name=voiceChatNames.get(cacheKey);
+   if(name===undefined){name=data.chats?.[chat]?.name||'';try{if(a.api)name=(await a.api.request('/im/v1/chats/'+encodeURIComponent(chat))).name||name;}catch{}voiceChatNames.set(cacheKey,name);}
+   targets.push({app,chat,type,label:a.name+' · '+(name||((type==='group'?'群聊':'私聊')+' · '+chat))});
+  }}return targets;
+ }
  const server=http.createServer(async(req,res)=>{
   const host='127.0.0.1:'+server.address().port;if(req.headers.host!==host){res.writeHead(403);res.end();return;}
-  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' blob:; frame-ancestors 'none'");
   const json=(v,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(v));};
   try{
    if(req.method==='GET'&&req.url==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(root,'src/center.html'),'utf8').replace('__TOKEN__',token));return;}
 
+   if(req.method==='GET'&&req.url==='/api/voice-status'){json({...voiceOutput?.status()||{config:voiceConfig(loadConfig()),keyConfigured:false,todayCharacters:0,recent:[]},targets:await voiceTargets()});return;}
    if(req.method==='GET'&&req.url==='/api/memory'){json(loadMemory());return;}
    if(req.method==='GET'&&req.url.startsWith('/api/logs')){const url=new URL(req.url,'http://'+host);const secrets=[];for(const app of loadConfig().apps)try{const c=credentials(app);secrets.push(c.FEISHU_APP_SECRET);}catch{}json(readLogs(root,{app:url.searchParams.get('app')||'',errorsOnly:url.searchParams.get('errors')==='1',secrets}));return;}
    if(req.method==='GET'&&req.url==='/api/state'){json({config:loadConfig(),companionship:{config:companionshipConfig(loadConfig()),defaults:companionshipDefaults},basePersona:basePersonaStatus(loadConfig().inheritGlobalPersona === true),runs:scheduler.state,apps:[...apps].map(([id,a])=>({id,name:a.name,connection:a.ws.getConnectionStatus().state,memoryTargets:Object.entries(a.store.data.chats||{}).map(([id,c])=>({id,type:c.type})),memoryTopics:Object.entries(a.store.data.topics||{}).map(([id,t])=>({id,chat:t.chatId})),observedBots:a.store.data.observedBots||{},mentionTargets:Object.fromEntries((a.store.data.groups||[]).map(chat=>[chat,mentionTargets(a.store.data,chat)])),pairCommand:a.store.data.users.length?null:'/pair '+a.store.data.pairing,paired:a.store.data.users.length>0,chats:[...new Set([...Object.keys(a.store.data.chats||{}),...(a.store.data.groups||[]),...Object.keys(a.store.data.history||{}).map(k=>k.split(':').at(-1))])]}))});return;}
@@ -32,6 +44,18 @@ export function startCenter({browserAction,apps,scheduler,manageApp,brokerToken,
     if(req.url==='/internal/mention'){if(!brokerToken||req.headers['x-buddy-capability']!==brokerToken)throw Error('工具来源验证失败');let input='';for await(const chunk of req){input+=chunk;if(input.length>20000)throw Error('请求过大');}const v=JSON.parse(input);json(await sendMention(v.app,v.chatId,v.ids,v.text,v.topicId));return;}
     if(req.headers.origin!=='http://'+host||req.headers['x-buddy-token']!==token)throw Error('来源验证失败');
     let body='';for await(const chunk of req){body+=chunk;if(body.length>200000)throw Error('配置过大');}const value=JSON.parse(body);
+    if(req.url==='/api/voice-config'){
+     if(!voiceOutput)throw Error('语音模块尚未加载');
+     const config=loadConfig();validateVoice(value.config,config.apps);
+     for(const t of value.config.targets||[]){const data=apps.get(t.app)?.store.data;if(t.mode!=='off'&&!(t.type==='group'?data?.groups?.includes(t.chat):data?.chats?.[t.chat]?.type==='p2p'))throw Error('语音只能开启在已授权会话中');}
+     if(value.apiKey!==undefined&&typeof value.apiKey!=='string')throw Error('API Key 格式无效');
+     if(value.apiKey?.trim())saveVoiceKey(voiceOutput.root,value.apiKey.trim());
+     config.voice=voiceConfig({voice:value.config});saveConfig(config);json({ok:true,message:'声音与表达已保存，下一次回复生效。',voice:voiceOutput.status()});return;
+    }
+    if(req.url==='/api/voice-preview'){
+     if(!voiceOutput)throw Error('语音模块尚未加载');
+     const result=await voiceOutput.preview(value.text,value.config);json({ok:true,...result});return;
+    }
     if(req.url==='/api/companionship-config'){const config=loadConfig();config.companionship=value;saveConfig(config);json({ok:true,message:'主动相处设置已保存，下一次检查生效。'});return;}
     if(req.url==='/api/companionship-query'||req.url==='/api/companionship-clue'||req.url==='/api/companionship-import'){
      if(!companionship)throw Error('主动相处尚未加载');const t=value.target,a=apps.get(t?.app),data=a?.store.data;

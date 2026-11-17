@@ -1,4 +1,5 @@
 import {validateCompanionship} from './companionship-config.mjs';
+import {validateVoice} from './voice-config.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -20,6 +21,7 @@ export function validate(c){
  if(c.policies.group.allowAllDocuments)throw Error('群聊飞书资源须使用白名单');
  const jobs=new Set();for(const j of c.schedules){if(!/^[a-zA-Z0-9_-]+$/.test(j.id)||jobs.has(j.id)||!ids.has(j.app)||j.id==='__companionship')throw Error('任务ID须唯一，应用须存在');jobs.add(j.id);for(const key of ['startAt','endAt'])if(j[key]!==undefined&&(typeof j[key]!=='string'||!Number.isFinite(Date.parse(j[key]))))throw Error('任务起止时间无效');if(j.startAt&&j.endAt&&new Date(j.startAt)>=new Date(j.endAt))throw Error('任务结束时间须晚于开始时间');if(j.runAt!==undefined&&(typeof j.runAt!=='string'||!Number.isFinite(Date.parse(j.runAt))))throw Error('一次性任务时间无效');if(j.weather?.airQuality!==undefined&&typeof j.weather.airQuality!=='boolean')throw Error('空气质量开关须为布尔值');if(j.weather?.generateDailyImage!==undefined&&typeof j.weather.generateDailyImage!=='boolean')throw Error('天气画图开关须为布尔值');if(['weather','proactive'].includes(j.type)&&(!j.weather||typeof j.weather.city!=='string'||!Number.isFinite(j.weather.latitude)||Math.abs(j.weather.latitude)>90||!Number.isFinite(j.weather.longitude)||Math.abs(j.weather.longitude)>180||!Number.isFinite(j.weather.windKmh)||j.weather.windKmh<=0||!Number.isFinite(j.weather.gustKmh)||j.weather.gustKmh<=0))throw Error('天气任务参数无效');if(j.type==='diary'&&(!j.diary||typeof j.diary.documentId!=='string'||!j.diary.documentId))throw Error('日记文档未配置');if(!['message','agent','weather','proactive','diary','california-weather'].includes(j.type)||!j.chatId||!j.prompt||j.prompt.length>20000)throw Error('任务内容不完整');if(j.mentions!==undefined&&(!Array.isArray(j.mentions)||j.mentions.length>10||j.mentions.some(id=>typeof id!=='string'||!/^ou_[a-zA-Z0-9]+$/.test(id))))throw Error('任务提及对象须为open_id数组');CronExpressionParser.parse(j.cron,{tz:j.timezone||'Asia/Shanghai'});}
  validateCompanionship(c.companionship,c.apps);
+ validateVoice(c.voice,c.apps);
  return c;
 }
 export function loadConfig(){return validate(JSON.parse(fs.readFileSync(configFile,'utf8')));}

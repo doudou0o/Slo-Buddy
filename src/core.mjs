@@ -45,8 +45,9 @@ export class Store {
 }
 
 export class Bot {
-  constructor({ store, agent, send, prepareMedia, addThinking = async () => null, removeThinking = async () => {}, resolveSender = async () => null, onConversation = () => {}, onObserved = () => {}, shouldReply = () => false, prepareContext = async () => ({text:"",images:[]}), historyLimit = () => 40, botMessages = () => defaultBotMessages, botOpenId = '', allowedUsers = [], timeoutMs = 600000, log = () => {} }) {
+  constructor({ store, agent, send, prepareMedia, onFinalResponse = async () => {}, addThinking = async () => null, removeThinking = async () => {}, resolveSender = async () => null, onConversation = () => {}, onObserved = () => {}, shouldReply = () => false, prepareContext = async () => ({text:"",images:[]}), historyLimit = () => 40, botMessages = () => defaultBotMessages, botOpenId = '', allowedUsers = [], timeoutMs = 600000, log = () => {} }) {
     Object.assign(this, { store, agent, send, prepareMedia, addThinking, removeThinking, resolveSender, prepareContext, onConversation, onObserved, shouldReply, historyLimit, botMessages, botOpenId, allowedUsers, timeoutMs, log });
+    this.onFinalResponse=onFinalResponse;
     this.active = new Map();
     this.pending = new Set();
     this.queues = new Map();
@@ -174,6 +175,7 @@ export class Bot {
       await reply('已新建会话。工作目录里的文件会保留。'); return;
     }
     const controller = new AbortController();
+    const responseEpoch=this.epochs.get(key)||0;
     this.active.set(key, controller);
     const job = startTask(this.store,key,{id:m.message_id,goal:text||'[媒体任务]'});
     this.store.data.jobs[key] = job;
@@ -222,6 +224,11 @@ export class Bot {
           const receipt=await this.send(m.chat_id,isBot&&result?.mentionBot===true?'<at user_id="'+user+'"></at> '+part:part,uuid,m.thread_id?{replyToMessageId:m.message_id,topicId:m.thread_id}:{});
           job.deliveries.push({messageId:receipt?.message_id||null,verified:receipt?.deliveryVerified===true});this.store.save();
         }
+      }
+      controller.signal.throwIfAborted();
+      if(!isBot&&!result?.silent&&!result?.suppressed){
+        try{job.voiceDelivery=await this.onFinalResponse({message:m,sender:senderInfo,input:text,output:String(result?.text??result),task:job.operations.length>0||Boolean(job.plan)||Boolean(result?.waitingUser),signal:controller.signal,valid:()=>!controller.signal.aborted&&(this.epochs.get(key)||0)===responseEpoch});this.store.save();}
+        catch(error){this.log('voice_failed',{chatId:m.chat_id,error:error.message});}
       }
       controller.signal.throwIfAborted();
       finishTask(job,{waitingUser:result?.waitingUser,suppressed:result?.suppressed});

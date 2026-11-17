@@ -184,3 +184,5 @@ The packaging command requires a clean Git working tree and creates a source arc
 | [Data & releases](docs/DATA-AND-RELEASE.md) | Storage, privacy, backups, and source distribution |
 
 Detailed guides are currently available in Chinese.
+
+For optional MiniMax text-and-voice replies, per-conversation controls, local credentials and usage limits, see [Voice output](docs/VOICE.md).

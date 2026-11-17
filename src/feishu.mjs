@@ -31,12 +31,12 @@ export class Feishu {
     this.expires = Date.now() + (result.expire - 60) * 1000;
     return this.accessToken;
   }
-  async request(route, { method = 'GET', body, binary = false, timeoutMs = 60000 } = {}) {
+  async request(route, { method = 'GET', body, binary = false, timeoutMs = 60000, signal } = {}) {
     const token = await this.token();
     const response = await this.fetchImpl(`https://open.feishu.cn/open-apis${route}`, {
       method, headers: { Authorization: `Bearer ${token}`, ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) },
       body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(timeoutMs) });
+      signal: AbortSignal.any([signal,AbortSignal.timeout(timeoutMs)].filter(Boolean)) });
     if (binary && response.ok && !response.headers.get('content-type')?.includes('application/json')) {
       const chunks = []; let size = 0;
       for await (const chunk of response.body) {
@@ -151,6 +151,17 @@ export class Feishu {
       await this.request(`/docx/v1/documents/${id}/blocks/${block}?document_revision_id=-1`,{method:'PATCH',body:{replace_image:{token:uploaded.file_token}}});
       return {block_id:block,file_token:uploaded.file_token};
     } catch(error) {throw new Error(`已创建空图片块 ${block}，插图未完成：${error.message}`);}
+  }
+  async sendAudio(chatId, audio, duration, {uuid,replyToMessageId='',signal}={}) {
+    if(!chatId||!Buffer.isBuffer(audio)||!audio.length||audio.length>20*1024*1024||!Number.isInteger(duration)||duration<=0)throw Error('语音文件或时长无效');
+    signal?.throwIfAborted();
+    const form=new FormData();form.set('file_type','opus');form.set('file_name','slo-voice.ogg');form.set('duration',String(duration));form.set('file',new Blob([audio],{type:'audio/ogg'}),'slo-voice.ogg');
+    const upload=await this.request('/im/v1/files',{method:'POST',body:form,signal});
+    if(!upload.file_key)throw Error('飞书未返回语音文件标识');signal?.throwIfAborted();
+    const d=messageDelivery(chatId,'audio',{file_key:upload.file_key,duration},{uuid,replyToMessageId});
+    const receipt=await this.request(d.route,{...d.options,signal});let deliveryVerified=false;
+    try{const read=await this.request('/im/v1/messages/'+encodeURIComponent(receipt.message_id),{signal});deliveryVerified=read.items?.some(m=>m.message_id===receipt.message_id&&m.chat_id===chatId&&m.msg_type==='audio'&&!m.deleted)===true;}catch{}
+    return {...receipt,deliveryVerified};
   }
   async sendFile(chatId, name, image = false, delivery = {}) {
     if (!chatId) throw new Error('没有绑定接收会话');
