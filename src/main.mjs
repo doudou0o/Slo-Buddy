@@ -1,3 +1,4 @@
+import {companionshipMessage} from './companionship-delivery.mjs';
 import {CompanionBanter} from './companionship-banter.mjs';
 import {VoiceOutput} from './voice.mjs';
 import {CompanionshipStore} from './companionship-store.mjs';
@@ -36,7 +37,7 @@ function authorizedCompanion(t){const a=apps.get(t.app);if(!a||!loadConfig().app
 const companionship=new Companionship({store:companionshipStore,getConfig:loadConfig,authorized:authorizedCompanion,
  isBusy:t=>{const a=apps.get(t.app);if(!a)return true;const key=conversationKey({chat_id:t.chat,chat_type:t.type,thread_id:t.topic},a.store.data.users[0]);return a.bot.active.has(key)||(a.bot.queueCounts.get(key)||0)>0;},
  generate:(t,{phase,prompt,schema})=>serial(t.app+':'+t.chat+(t.topic?':'+t.topic:''),()=>apps.get(t.app).agent.run(prompt,{chatId:t.chat,chatType:t.type,topicId:t.topic||'',summaryMode:true,scopeTag:'companionship-'+phase,responseSchema:schema,signal:AbortSignal.timeout(150000)})),
- send:(t,text,uuid)=>apps.get(t.app).send(t.chat,text,uuid,t.topic?{replyToMessageId:apps.get(t.app).store.data.topics[t.topic].rootMessageId}:{}),log});
+ send:(t,text,uuid,contact)=>apps.get(t.app).send(t.chat,companionshipMessage(t,text,contact),uuid,t.topic?{replyToMessageId:apps.get(t.app).store.data.topics[t.topic].rootMessageId}:{}),log});
 const banter=new CompanionBanter({store:companionshipStore,getConfig:loadConfig,authorized:authorizedCompanion,isBusy:companionship.isBusy,generate:companionship.generate,send:companionship.send,log});
 // Import only delivery timestamps from old smalltalk, never its prompt or conversation data.
 try{const old=JSON.parse(fs.readFileSync(path.join(privateDir,'proactive-chat.json'),'utf8'));for(const j of loadConfig().schedules.filter(j=>j.type==='proactive'))if(old[j.id]?.sentAt)companionshipStore.importContact({app:j.app,chat:j.chatId},old[j.id].sentAt,'legacy:'+j.id+':'+old[j.id].sentAt);}catch(e){if(e.code!=='ENOENT')log('companionship_failed',{error:'旧冒泡联系记录加载失败：'+e.message});}

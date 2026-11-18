@@ -45,7 +45,7 @@ export class Companionship {
   // Persist reservation before network I/O; uncertain outcomes consume the cooldown and are never auto-retried.
   const reservation=this.store.reserve(t,now,c.cooldownHours);if(!reservation)return;
   const id=this.store.decision(t,{clueId:clue.id,action:'send',reason:draft.reason,text:draft.text,status:'sending'},now);this.store.contacted(t,clue.id,now);
-  try{const receipt=await this.send(t,draft.text,reservation);if(!receipt?.message_id)throw Error('消息缺少发送回执');this.store.finishContact(reservation,'sent',receipt.message_id);this.store.finishDecision(id,'sent',receipt.message_id);}catch(e){this.store.finishContact(reservation,'unknown');this.store.finishDecision(id,'unknown');throw e;}
+  try{const receipt=await this.send(t,draft.text,reservation,{kind:'clue-followup',subject:clue.subject});if(!receipt?.message_id)throw Error('消息缺少发送回执');this.store.finishContact(reservation,'sent',receipt.message_id);this.store.finishDecision(id,'sent',receipt.message_id);}catch(e){this.store.finishContact(reservation,'unknown');this.store.finishDecision(id,'unknown');throw e;}
  }
  async stop(){this.stopped=true;await Promise.allSettled([...this.running]);}
 }

@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {companionshipMessage} from '../src/companionship-delivery.mjs';
+const group={app:'app',chat:'g',type:'group'},text='这趟有什么有趣的事？';
+test('group followup mentions only the runtime-supplied source person',()=>{assert.equal(companionshipMessage(group,text,{kind:'clue-followup',subject:'ou_source'}),'<at user_id="ou_source"></at> '+text);});
+test('private chat and banter remain unmentioned',()=>{assert.equal(companionshipMessage({...group,type:'p2p'},text,{kind:'clue-followup',subject:'ou_source'}),text);assert.equal(companionshipMessage(group,text),text);assert.equal(companionshipMessage(group,text,{kind:'banter',subject:'ou_source'}),text);});
+test('forged mentions or invalid source identities cannot reach delivery',()=>{for(const subject of ['','June','ou_x"/><at user_id="all'])assert.throws(()=>companionshipMessage(group,text,{kind:'clue-followup',subject}));assert.throws(()=>companionshipMessage(group,'<at user_id="all"></at>',{kind:'clue-followup',subject:'ou_source'}));});
