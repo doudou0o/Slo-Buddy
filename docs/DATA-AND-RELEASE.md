@@ -39,7 +39,7 @@
 npm test
 git status --short
 git add README.md docs src scripts skills test examples config/buddy.example.json package.json package-lock.json .gitignore
-git commit -m "Prepare distributable Slo-Buddy release"
+git commit -m "Prepare distributable EverBuddy release"
 npm run package
 ```
 
@@ -48,13 +48,25 @@ npm run package
 1. 从 `HEAD` 读取文件清单，只接受源码、测试、文档和明确的通用模板路径。
 2. 拒绝不在发布白名单中的路径，并扫描常见凭证、真实飞书 ID 和主机用户目录。
 3. 要求工作区干净，避免把未提交的实现误当成已发布。
-4. 使用 `git archive` 生成 `artifacts/releases/Slo-Buddy-v<版本>-<提交>.tar.gz`，附 SHA-256 校验文件，不包含 Git 历史。
+4. 使用 `git archive` 生成 `artifacts/releases/EverBuddy-v<版本>-<提交>.tar.gz`，附 SHA-256 校验文件，不包含 Git 历史。
 
 脚本检查是额外保护，不是通用的秘密识别保证。新增资源类型时应先明确是否可发布，再调整白名单。Git 忽略规则也无法撤销已经进入旧提交的数据，因此不要使用 `git add -f` 添加个人文件。
 
 如果系统 Git 被开发工具许可状态阻塞，可通过 `GIT_BIN` 指定已有且可用的 Git；脚本也会尝试 macOS 开发工具中的 Git 可执行文件，不会自动接受许可或修改系统设置。
 
 只把发布包和校验文件发给接收者。不要直接压缩正在使用的整个项目目录；那会绕过 Git 忽略规则。发布包里含源码和使用文档，不含 `node_modules`，接收者需要 `npm ci`。
+
+## 本地状态备份与验证
+
+停止服务、确认所有任务结束后，可把当前安装的配置、私有状态、工作区、附件和日志备份到与安装目录分开的新目录：
+
+```sh
+node scripts/state-backup.mjs backup /absolute/path/to/new-backup
+node scripts/state-backup.mjs verify /absolute/path/to/new-backup
+node scripts/state-backup.mjs restore /absolute/path/to/new-backup /absolute/path/to/new-restore
+```
+
+备份包含敏感信息，目录权限仅限本机用户。工具以流式方式复制并记录每个文件大小和 SHA-256；恢复只允许创建新目录，不覆盖现有安装。运行锁对应进程存在时拒绝备份；即使没有锁，也必须自行确认服务及其他写入进程已经停止。工具拒绝软链接、硬链接和特殊文件，失败后可能留下不完整目录；不能把缺少有效清单或校验失败的目录当作备份。恢复的是当前安装目录内的状态文件而非应用源码。安装目录外的自定义身份、skills、记忆和工作区不会被此工具备份，必须分别盘点和验证；旧版文件如何合并到新版本必须根据版本迁移说明逐项检查。发布归档 `artifacts/releases/` 和过期运行锁不包含在备份中。
 
 ## 更新与备份
 

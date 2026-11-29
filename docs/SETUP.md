@@ -7,7 +7,7 @@
 - 电脑能够访问 OpenAI、飞书开放平台；天气功能还需访问 Open-Meteo。
 - 本机默认端口 18343 未被占用。现有实现只支持同一目录一个服务进程。
 
-解压发布包后进入 `Slo-Buddy` 目录，或进入自己 clone 的源码仓库。
+解压发布包后进入 `EverBuddy` 目录，或进入自己 clone 的源码仓库。
 
 ```sh
 npm ci
@@ -52,12 +52,13 @@ npm run setup
 | 以机器人发送 | `im:message:send_as_bot` |
 | 下载消息／引用、资源处理 | 消息读取权限（如 `im:message:readonly`）及 `im:resource`，按相关接口要求开通 |
 | 获取群历史，查找未直接附带的图片 | 除消息读取外，还需 `im:message.group_msg` 等该接口要求的群消息权限；它扩大可读取范围，非基本聊天必需 |
+| 白名单文件夹内文档 | 文件夹清单读取权限（如 `drive:drive:readonly`）及具体文档权限；读取和追加分别配置 |
 | 群成员名称、真实 @ 名单辅助 | 查看群成员权限（`im:chat.members:read`）；姓名仍可能因可访问范围不可用 |
 | 思考中的消息表情 | 消息表情回复的写入权限；失败时不阻塞最终回答 |
 | 其他机器人 @ 当前机器人 | 搜索“获取群组中其他机器人和用户 @ 当前机器人的消息”权限；服务仍另有机器人白名单 |
 | 飞书文档 | 按需开通创建、查看、编辑新版文档；素材处理另需对应云文档素材权限，并给应用访问目标资源的权限 |
 
-飞书开放平台授权和 Slo-Buddy 的权限开关是两层：只开其中一层，工具仍可能不可用。群聊文档访问还需要服务中的资源白名单。
+飞书开放平台授权和 EverBuddy 的权限开关是两层：只开其中一层，工具仍可能不可用。群聊文档访问还需要服务中的资源白名单。
 
 参考：[接收消息](https://open.feishu.cn/document/server-docs/im-v1/message/events/receive)、[获取历史消息](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/list)。
 

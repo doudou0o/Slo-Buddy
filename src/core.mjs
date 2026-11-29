@@ -45,8 +45,8 @@ export class Store {
 }
 
 export class Bot {
-  constructor({ store, agent, send, prepareMedia, onFinalResponse = async () => {}, addThinking = async () => null, removeThinking = async () => {}, resolveSender = async () => null, onConversation = () => {}, onObserved = () => {}, shouldReply = () => false, prepareContext = async () => ({text:"",images:[]}), historyLimit = () => 40, botMessages = () => defaultBotMessages, botOpenId = '', allowedUsers = [], timeoutMs = 600000, log = () => {} }) {
-    Object.assign(this, { store, agent, send, prepareMedia, addThinking, removeThinking, resolveSender, prepareContext, onConversation, onObserved, shouldReply, historyLimit, botMessages, botOpenId, allowedUsers, timeoutMs, log });
+  constructor({ store, agent, send, prepareMedia, onFinalResponse = async () => {}, addThinking = async () => null, removeThinking = async () => {}, resolveSender = async () => null, onConversation = () => {}, onObserved = () => {}, shouldReply = () => false, prepareContext = async () => ({text:"",images:[]}), historyLimit = () => 40, botMessages = () => defaultBotMessages, groupAccess = () => 'member', botOpenId = '', allowedUsers = [], timeoutMs = 600000, log = () => {} }) {
+    Object.assign(this, { store, agent, send, prepareMedia, addThinking, removeThinking, resolveSender, prepareContext, onConversation, onObserved, shouldReply, historyLimit, botMessages, groupAccess, botOpenId, allowedUsers, timeoutMs, log });
     this.onFinalResponse=onFinalResponse;
     this.active = new Map();
     this.pending = new Set();
@@ -59,6 +59,7 @@ export class Bot {
     const { message: m, sender } = event ?? {};
     const user = sender?.sender_id?.open_id;
     if (!m?.message_id || !m.chat_id || !user || !['user','bot'].includes(sender.sender_type) || !['p2p', 'group'].includes(m.chat_type)) return;
+    if(m.chat_type==='group'){const owner=sender.sender_type==='user'&&(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user);if(!owner&&!this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner}))return;}
     if(sender.sender_type==='user'&&(m.chat_type==='group'?this.store.data.groups?.includes(m.chat_id):(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user))){
       try{this.onObserved({message:m,sender});}catch(error){this.log('companionship_observe_failed',{error:error.message});}
     }
@@ -103,6 +104,8 @@ export class Bot {
     const key = conversationKey(m,user);
     const isBot = sender.sender_type === 'bot';
     const owner = !isBot && (this.allowedUsers.length ? this.allowedUsers.includes(user) : this.store.data.users.includes(user));
+    const role=m.chat_type==='group'?this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner}):null;
+    if(m.chat_type==='group'&&!owner&&!role)return;
     this.store.data.groups ??= [];
     this.store.data.history ??= {};
     if (m.chat_type === 'group' && owner && !this.store.data.groups.includes(m.chat_id)) {
@@ -146,9 +149,9 @@ export class Bot {
     if (!media && (m.message_type !== 'text' || !text)) { await reply('暂不支持这类消息。可以发送文字、图片或图文消息；群内请 @智能体。'); return; }
     if (text.length > 20000) { await reply('这条消息太长，请拆成几条发送。'); return; }
     if (['/help', '帮助'].includes(text)) {
-      await reply('私聊直接发送任务，群里请先 @智能体。\n/status 或 查看进度：查看当前任务\n/tasks：查看本会话最近5项任务与交付证据\n/stop 或 停止任务：停止执行\n/new 或 新建会话：清空会话上下文\n/ping：检查服务\n工作目录：Slo-Buddy/workspace。请求按会话排队，/stop 同时取消此前排队请求。私聊仅响应已配对用户；所有者首次在群内 @ 后，群成员也可 @ 使用。每个群共享上下文，与私聊隔离。群内回复对群成员可见。'); return;
+      await reply('私聊直接发送任务，群里请先 @智能体。\n/status 或 查看进度：查看当前任务\n/tasks：查看本会话最近5项任务与交付证据\n/stop 或 停止任务：停止执行\n/new 或 新建会话：清空会话上下文\n/ping：检查服务\n内置文件工具使用当前会话的工作目录，群聊按群隔离。请求按会话排队，/stop 同时取消此前排队请求。私聊仅响应已配对用户；所有者首次在群内 @ 后，群成员也可 @ 使用。每个群共享上下文，与私聊隔离。群内回复对群成员可见。'); return;
     }
-    if (text === '/ping') { await reply('pong · Slo-Buddy 在线'); return; }
+    if (text === '/ping') { await reply('pong · 伙伴在线'); return; }
     if (text === '/tasks') {
       const records=this.store.data.taskRecords?.[key]||[];await reply(records.length?records.slice(-5).reverse().map(formatTask).join('\n\n'):'当前会话还没有任务记录。');return;
     }
@@ -158,7 +161,7 @@ export class Bot {
       if(record){await reply(formatTask(record)+`\n等待处理：${this.queueCounts.get(key)||0}条`);return;}
       await reply((job ? `状态：${job.status}\n${job.progress ?? ''}\n开始时间：${job.startedAt}` : '目前没有任务。')+`\n等待处理：${this.queueCounts.get(key)||0}条`); return;
     }
-    if (m.chat_type === 'group' && !owner && ['/stop', '停止任务', '/new', '新建会话'].includes(text)) { await reply('只有所有者可以停止群任务或清空群上下文。'); return; }
+    if (m.chat_type === 'group' && !owner && role!=='admin' && ['/stop', '停止任务', '/new', '新建会话'].includes(text)) { await reply('只有所有者可以停止群任务或清空群上下文。'); return; }
     if (['/stop', '停止任务'].includes(text)) {
       const active = this.active.get(key);
       this.epochs.set(key,(this.epochs.get(key)||0)+1);
@@ -198,7 +201,7 @@ export class Bot {
       let name = sender.name || null;
       try { if (!isBot) name ||= await this.resolveSender(user, m.chat_id, m.chat_type); }
       catch (error) { this.log('sender_lookup_failed', { error: error.message }); }
-      const senderInfo = { id: user, name: name || (isBot ? '其他智能体' : '未获取姓名的成员'), type: isBot ? 'bot' : 'user', owner };
+      const senderInfo = { id: user, name: name || (isBot ? '其他智能体' : '未获取姓名的成员'), type: isBot ? 'bot' : 'user', owner, ...(role?{groupRole:role}:{}) };
       const history = this.store.data.history[key] || [];
       const result = await this.agent.run(prepared.text, {
         taskContext:(this.store.data.taskRecords[key]||[]).filter(r=>r.id!==job.id).slice(-3).map(formatTask),
@@ -211,6 +214,8 @@ export class Bot {
         onUserProgress:text=>progress.report(text),
         onProgress: stage => { job.progress = stage;progress.update(stage); this.store.save(); },
       });
+      const checkDeliveryAccess=()=>{if(m.chat_type==='group'&&!owner&&!this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner})){const error=Error('群成员授权已撤销，停止投递');error.code='GROUP_ACCESS_REVOKED';throw error}};
+      checkDeliveryAccess();
       this.store.data.history[key] = [...history, { at: new Date().toISOString(), sender: senderInfo, text: prepared.text.slice(0,4000), imageCount: prepared.images.length }, ...(result?.suppressed?[]:[{ at: new Date().toISOString(), sender: { id: 'assistant', name: '智能体' }, text: String(result?.text ?? result).slice(0,4000) }])].slice(-this.historyLimit());
       await progress.close();
       job.status = 'delivering';
@@ -219,13 +224,14 @@ export class Bot {
       if (!result?.silent) {
         const finalText=String((result?.text??result)||'执行完成，本次没有文字回复。');
         let index=0;for(const part of splitText(isBot?finalText.replace(/<at\b[^>]*>[\s\S]*?<\/at>/gi,''):finalText)) {
-          controller.signal.throwIfAborted();
+          controller.signal.throwIfAborted();checkDeliveryAccess();
           const uuid=crypto.createHash('sha256').update(`${m.message_id}:final:${index++}:${part}`).digest('hex').slice(0,32);
           const receipt=await this.send(m.chat_id,isBot&&result?.mentionBot===true?'<at user_id="'+user+'"></at> '+part:part,uuid,m.thread_id?{replyToMessageId:m.message_id,topicId:m.thread_id}:{});
           job.deliveries.push({messageId:receipt?.message_id||null,verified:receipt?.deliveryVerified===true});this.store.save();
         }
       }
       controller.signal.throwIfAborted();
+      checkDeliveryAccess();
       if(!isBot&&!result?.silent&&!result?.suppressed){
         try{job.voiceDelivery=await this.onFinalResponse({message:m,sender:senderInfo,input:text,output:String(result?.text??result),task:job.operations.length>0||Boolean(job.plan)||Boolean(result?.waitingUser),signal:controller.signal,valid:()=>!controller.signal.aborted&&(this.epochs.get(key)||0)===responseEpoch});this.store.save();}
         catch(error){this.log('voice_failed',{chatId:m.chat_id,error:error.message});}
@@ -243,7 +249,7 @@ export class Bot {
       job.progress = controller.signal.aborted ? String(controller.signal.reason?.message ?? '已停止') : '执行失败，请查看本地服务日志';
       this.store.save();
       this.log('task_failed', { error: error.message });
-      try { if(!isBot)await reply(`${controller.signal.aborted?job.progress:error.message.includes('缺少权限')||error.message.includes('230027')?'无法读取飞书资源：'+error.message:job.progress}。可以继续发送任务或 /new 新建会话。`); } catch { this.log('failure_reply_failed'); }
+      try { if(!isBot&&error.code!=='GROUP_ACCESS_REVOKED')await reply(`${controller.signal.aborted?job.progress:error.message.includes('缺少权限')||error.message.includes('230027')?'无法读取飞书资源：'+error.message:job.progress}。可以继续发送任务或 /new 新建会话。`); } catch { this.log('failure_reply_failed'); }
     } finally {
       await progress.close();
       clearTimeout(timer);
