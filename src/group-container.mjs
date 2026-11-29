@@ -1,3 +1,4 @@
+import {asQuotaError} from './quota-errors.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,7 +41,7 @@ export function createGroupContainer({runDocker=docker,readCodexAuth=readAuth,im
    }
    const args=['exec','-i','--user','501:1000','-e','CODEX_HOME=/run/codex','-e','HOME=/run/codex','-e','HTTPS_PROXY=http://127.0.0.1:3128','-e','HTTP_PROXY=http://127.0.0.1:3128',name,'codex','exec','--json','--skip-git-repo-check','--ephemeral','-s','read-only','-c','features.shell_tool=false','-c','features.plugins=false','-c','features.remote_plugin=false','-c','features.skill_search=false','-c','features.code_mode=false','-c','features.code_mode_only=false','-c','web_search="'+(webSearchEnabled===true?'live':'disabled')+'"',...(model?['-m',model]:[]),'--output-schema','/tmp/output-schema.json',...imageArgs,'-'];
    const output=await run(args,{input:prompt,signal,timeout:540000});let answer='',complete=false;
-   for(const line of output.split('\n').filter(Boolean)){let event;try{event=JSON.parse(line)}catch{throw Error('群成员隔离模型输出格式无效')}if(event.type==='turn.failed'||event.type==='error')throw Error('群成员隔离模型执行失败');if(event.type==='item.completed'&&event.item?.type==='agent_message')answer=event.item.text;if(event.type==='turn.completed')complete=true;}
+   for(const line of output.split('\n').filter(Boolean)){let event;try{event=JSON.parse(line)}catch{throw Error('群成员隔离模型输出格式无效')}if(event.type==='turn.failed'||event.type==='error')throw asQuotaError(event.error||event)||Error('群成员隔离模型执行失败');if(event.type==='item.completed'&&event.item?.type==='agent_message')answer=event.item.text;if(event.type==='turn.completed')complete=true;}
    if(!complete||!answer)throw Error('群成员隔离模型未完成');
    let result;try{result=JSON.parse(answer)}catch{throw Error('群成员隔离模型输出格式无效')}return result;
   }finally{

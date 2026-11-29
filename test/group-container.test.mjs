@@ -25,3 +25,4 @@ test('group search is disabled by default and enabled only by explicit policy',a
  await runner.run({prompt:'first'});await runner.run({prompt:'second',webSearchEnabled:true});await runner.run({prompt:'third',webSearchEnabled:false});
  assert.ok(models[0].includes('web_search="disabled"'));assert.ok(models[1].includes('web_search="live"'));assert.ok(models[2].includes('web_search="disabled"'));
 });
+test('quota errors from the isolated model are recognizable and do not claim completion',async()=>{const runDocker=async(args)=>args.includes('codex')?JSON.stringify({type:'turn.failed',error:{code:'usage_limit_reached'}}):'';await assert.rejects(createGroupContainer({runDocker,readCodexAuth:()=>Buffer.from('{}')}).run({prompt:'hi'}),e=>e.code==='codex_quota_exhausted');});

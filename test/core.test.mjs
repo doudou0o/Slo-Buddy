@@ -113,7 +113,7 @@ test('only final reply is sent; failed reaction does not block execution', async
   bot.accept(event('task')); await drain(bot);
   assert.deepEqual(sent.map(x => x[1]), ['完成']);
   assert.equal(bot.active.size, 0);
-  assert.equal(store.data.jobs['owner:chat'].status, 'completed');
+  assert.equal(store.data.jobs['owner:chat'].status, 'needs_review'); // Mock sender provides no delivery receipt.
 });
 for (const outcome of ['success', 'failure', 'stop']) {
   test('thinking reaction is removed on ' + outcome, async t => {

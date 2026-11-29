@@ -1,3 +1,4 @@
+import {asQuotaError,quotaMessage} from './quota-errors.mjs';
 import {startTask,recordOperation,finishTask,formatTask} from './task-records.mjs';
 import {ProgressReporter} from './progress.mjs';
 import {conversationKey} from './message-delivery.mjs';
@@ -99,7 +100,7 @@ export class Bot {
     }).finally(() => this.pending.delete(promise));
     this.pending.add(promise);
   }
-  async handle({ message: m, sender }) {
+  async handle({ message: m, sender, quotaRetry = false, quotaReviewApproved = false }) {
     const user = sender.sender_id.open_id;
     const key = conversationKey(m,user);
     const isBot = sender.sender_type === 'bot';
@@ -158,25 +159,29 @@ export class Bot {
     if (['/status', '查看进度'].includes(text)) {
       const job = this.store.data.jobs[key];
       const record=this.store.data.taskRecords?.[key]?.at(-1);
-      if(record){await reply(formatTask(record)+`\n等待处理：${this.queueCounts.get(key)||0}条`);return;}
-      await reply((job ? `状态：${job.status}\n${job.progress ?? ''}\n开始时间：${job.startedAt}` : '目前没有任务。')+`\n等待处理：${this.queueCounts.get(key)||0}条`); return;
+      const queueInfo=`；等待额度恢复：${this.quotaQueue?.pending(key)||0}条；待核对：${this.quotaQueue?.reviewNeeded(key)||0}条`;
+      if(record){await reply(formatTask(record)+`\n等待处理：${this.queueCounts.get(key)||0}条`+queueInfo);return;}
+      await reply((job ? `状态：${job.status}\n${job.progress ?? ''}\n开始时间：${job.startedAt}` : '目前没有任务。')+`\n等待处理：${this.queueCounts.get(key)||0}条`+queueInfo); return;
     }
     if (m.chat_type === 'group' && !owner && role!=='admin' && ['/stop', '停止任务', '/new', '新建会话'].includes(text)) { await reply('只有所有者可以停止群任务或清空群上下文。'); return; }
     if (['/stop', '停止任务'].includes(text)) {
       const active = this.active.get(key);
+      const cancelled=this.quotaQueue?.cancel(key)||0;
       this.epochs.set(key,(this.epochs.get(key)||0)+1);
       active?.abort(new Error('用户停止了任务'));
-      await reply(active ? '已请求停止当前任务并取消此前排队的请求。已完成的文件修改会保留。' : '目前没有正在执行的任务。'); return;
+      await reply(active||cancelled ? '已请求停止当前任务并取消此前排队的请求。已完成的文件修改会保留。' : '目前没有正在执行的任务。'); return;
     }
     if (['/new', '新建会话'].includes(text)) {
       if (this.active.has(key)) { await reply('请先 /stop 停止当前任务，再新建会话。'); return; }
       this.epochs.set(key,(this.epochs.get(key)||0)+1);
+      this.quotaQueue?.cancel(key);
       delete this.store.data.threads[key];
       delete this.store.data.jobs[key];
       delete this.store.data.history[key];
       this.store.save();
       await reply('已新建会话。工作目录里的文件会保留。'); return;
     }
+    let sideEffectRisk=false,inferenceStarted=false;
     const controller = new AbortController();
     const responseEpoch=this.epochs.get(key)||0;
     this.active.set(key, controller);
@@ -187,7 +192,7 @@ export class Bot {
     const started = Date.now();
     this.log('task_started',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id});
     const checkDeliveryAccess=()=>{if(m.chat_type!=='group')return;const paired=!isBot&&(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user);const botPolicy=this.botMessages();if(!this.store.data.groups?.includes(m.chat_id)||(owner&&!paired)||(!owner&&!this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner:false}))||(isBot&&(!botPolicy.enabled||!botPolicy.allowlist?.includes(user)))){const error=Error('群成员授权已撤销，停止投递');error.code='GROUP_ACCESS_REVOKED';throw error}};
-    const progress=new ProgressReporter({send:isBot?async()=>{}:async text=>{checkDeliveryAccess();return reply(text)},log:this.log});
+    const progress=new ProgressReporter({send:quotaRetry||isBot?async()=>{}:async text=>{checkDeliveryAccess();return reply(text)},log:this.log});
     // The indicator must never delay inference or prevent a reply.
     const thinking = Promise.resolve().then(() => this.addThinking(m.message_id)).catch(error => {
       this.log('thinking_add_failed', { error: error.message });
@@ -197,6 +202,7 @@ export class Bot {
       const prepared = media ? await this.prepareMedia(m, controller.signal) : { text, images: [] };
       const context=await this.prepareContext(m,user,controller.signal);
       prepared.text=[prepared.text,context.text].filter(Boolean).join('\n\n');
+      if(quotaRetry&&quotaReviewApproved)prepared.text='本任务先前中断，可能已产生副作用；先核对实际状态，无法确认时暂停，避免重复。原请求：\n'+prepared.text;
       prepared.images=[...new Set([...prepared.images,...context.images])].slice(0,10);
       controller.signal.throwIfAborted();
       let name = sender.name || null;
@@ -204,16 +210,18 @@ export class Bot {
       catch (error) { this.log('sender_lookup_failed', { error: error.message }); }
       const senderInfo = { id: user, name: name || (isBot ? '其他智能体' : '未获取姓名的成员'), type: isBot ? 'bot' : 'user', owner, ...(role?{groupRole:role}:{}) };
       const history = this.store.data.history[key] || [];
+      inferenceStarted=true;
       const result = await this.agent.run(prepared.text, {
         taskContext:(this.store.data.taskRecords[key]||[]).filter(r=>r.id!==job.id).slice(-3).map(formatTask),
         sender: senderInfo, chatType: m.chat_type, history: history.slice(-this.historyLimit()),
         messageId:m.message_id,chatId: m.chat_id, topicId:m.thread_id||'',replyToMessageId:m.thread_id?m.message_id:'', images: prepared.images,
         threadId: this.store.data.threads[key], signal: controller.signal,
-        onTaskEvent:event=>{recordOperation(job,event);this.store.save();if(event.kind==='request_plan')this.log('task_plan_updated',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id,stage:job.plan.steps.map(s=>s.id+':'+s.status).join('，')});},
+        onTaskEvent:event=>{if(event?.status==='started')sideEffectRisk=true;recordOperation(job,event);this.store.save();if(event.kind==='request_plan')this.log('task_plan_updated',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id,stage:job.plan.steps.map(s=>s.id+':'+s.status).join('，')});},
         onTiming: (stage, elapsedMs) => this.log('agent_timing', { stage, elapsedMs,chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id }),
         onThread: id => { this.store.data.threads[key] = id; this.store.save(); },
         onUserProgress:text=>progress.report(text),
-        onProgress: stage => { job.progress = stage;progress.update(stage); this.store.save(); },
+        onSideEffectRisk:()=>{sideEffectRisk=true},
+        onProgress: stage => { sideEffectRisk=true;job.progress = stage;progress.update(stage); this.store.save(); },
       });
       checkDeliveryAccess();
       this.store.data.history[key] = [...history, { at: new Date().toISOString(), sender: senderInfo, text: prepared.text.slice(0,4000), imageCount: prepared.images.length }, ...(result?.suppressed?[]:[{ at: new Date().toISOString(), sender: { id: 'assistant', name: '智能体' }, text: String(result?.text ?? result).slice(0,4000) }])].slice(-this.historyLimit());
@@ -238,10 +246,11 @@ export class Bot {
       }
       controller.signal.throwIfAborted();
       finishTask(job,{waitingUser:result?.waitingUser,suppressed:result?.suppressed});
-      if(job.deliveries.some(d=>!d.verified&&d.messageId))job.status='needs_review';
+      if(job.deliveries.some(d=>!d.verified))job.status='needs_review';
       this.store.save();
       if(!result?.suppressed)this.onConversation({message:m,sender:user,senderInfo,text:prepared.text,answer:String(result?.text??result)});
       this.log('task_completed', { elapsedMs: Date.now() - started });
+      if(quotaRetry&&job.status==='needs_review')return {needs_review:true};
     } catch (error) {
       await progress.close();
       job.status = controller.signal.aborted ? 'stopped' : 'failed';
@@ -249,7 +258,12 @@ export class Bot {
       job.progress = controller.signal.aborted ? String(controller.signal.reason?.message ?? '已停止') : '执行失败，请查看本地服务日志';
       this.store.save();
       this.log('task_failed', { error: error.message });
-      try { if(!isBot&&error.code!=='GROUP_ACCESS_REVOKED'){checkDeliveryAccess();await reply(`${controller.signal.aborted?job.progress:error.message.includes('缺少权限')||error.message.includes('230027')?'无法读取飞书资源：'+error.message:job.progress}。可以继续发送任务或 /new 新建会话。`);} } catch { this.log('failure_reply_failed'); }
+      const quota=asQuotaError(error);
+      if(quotaRetry&&controller.signal.aborted){if(sideEffectRisk||inferenceStarted){job.status='needs_review';job.progress='续跑状态不确定，请先核对';this.store.save();return {retryable:true,risk:true};}return {retryable:true,risk:false};}
+      if(quotaRetry&&quota){if(sideEffectRisk){job.status='needs_review';job.progress='续跑可能已产生操作，请先核对';this.store.save();}return {quota:true,risk:sideEffectRisk};}
+      if(quotaRetry){if(sideEffectRisk||inferenceStarted){job.status='needs_review';job.progress='续跑结果未确认，请先核对';this.store.save();return {needs_review:true};}return {failed:true};}
+      if(quota&&!controller.signal.aborted&&!isBot&&this.quotaQueue){if(sideEffectRisk){this.quotaQueue.hold({message:m,sender},key);job.status='needs_review';job.progress='请先核对已执行的操作';}else{this.quotaQueue.enqueue({message:m,sender},key);job.status='waiting_quota';job.progress='等待额度恢复后重试';}this.store.save();}
+      try { if(!isBot&&error.code!=='GROUP_ACCESS_REVOKED'){checkDeliveryAccess();await reply(quota&&!controller.signal.aborted?quotaMessage()+(sideEffectRisk?' 可能已执行部分操作，请先核对。':this.quotaQueue?' 将按原会话有限重试，可用 /stop 取消。':''):`${controller.signal.aborted?job.progress:error.message.includes('缺少权限')||error.message.includes('230027')?'无法读取飞书资源：'+error.message:job.progress}。可以继续发送任务或 /new 新建会话。`);} } catch { this.log('failure_reply_failed'); }
     } finally {
       await progress.close();
       clearTimeout(timer);
