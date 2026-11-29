@@ -1,4 +1,4 @@
-import {root} from '../config.mjs';
+import {root} from './config.mjs';
 import path from 'node:path';
 const GROUPS_RUNTIMES=path.join(root,'.private','group-workspaces');
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, unlinkSync } from "node:fs";

@@ -3,7 +3,7 @@ import {CronExpressionParser} from 'cron-parser';
 import {workspaceForContext} from './scoped-workspace.mjs';
 import {syncGroupTranscript} from './group-transcript-sync.mjs';
 import {summarizeGroupDaily,groupDailySchema} from './group-daily-summary.mjs';
-import {appendRecord,readRecords,resolveWorkspacePath} from './group-router/transcript-collector.js';
+import {appendRecord,readRecords,resolveWorkspacePath} from './group-transcript-collector.mjs';
 import {curate,digestRecords} from '../scripts/group-daily-curator.mjs';
 
 // Reads a bounded same-group history and writes only that group's isolated workspace.

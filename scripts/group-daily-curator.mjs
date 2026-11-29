@@ -6,7 +6,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { readRecords, writeAtomically, resolveWorkspacePath } from "../src/group-router/transcript-collector.js";
+import { readRecords, writeAtomically, resolveWorkspacePath } from "../src/group-transcript-collector.mjs";
 
 export { readRecords };
 
