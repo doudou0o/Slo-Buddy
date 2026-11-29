@@ -27,7 +27,7 @@ export class Cards {
   if(event.operator?.open_id!==card.user||event.context?.open_chat_id!==card.chat||event.context?.open_message_id!==card.messageId)return fail('只能由原提问者在原会话中填写');
   let answer;
   if(Number.isInteger(value.choice)&&card.choices[value.choice])answer=card.choices[value.choice];
-  if(card.input){const input=event.action?.form_value?.answer||event.action?.input_value;if(typeof input!=='string'||!input.trim()||input.length>1000)return fail('请填写有效回答');answer=[answer,input.trim()].filter(Boolean).join('\n补充：');}
+  if(card.input){const input=event.action?.form_value?.answer||event.action?.input_value;if(input!==undefined&&(typeof input!=='string'||input.length>1000))return fail('请填写有效回答');if(typeof input==='string'&&input.trim())answer=[answer,input.trim()].filter(Boolean).join('\n补充：');else if(!(card.legacyChoiceWithoutInput===true&&answer))return fail('请填写有效回答');}
   if(typeof answer!=='string'||!answer.trim()||answer.length>1200)return fail('请选择选项或填写有效回答');
   card.status='submitted';card.answer=answer.trim();this.store.save();
   const message={message_id:card.messageId,chat_id:card.chat,chat_type:card.topic||this.store.data.groups?.includes(card.chat)?'group':'p2p',message_type:'text',content:JSON.stringify({text:'我提交了交互卡片回答。问题：'+card.body+'\n我的回答：'+card.answer}),...(card.topic?{thread_id:card.topic,root_id:card.messageId}:{}),mentions:[{id:{open_id:this.bot.botOpenId}}]};
