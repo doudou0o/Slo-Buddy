@@ -1,3 +1,4 @@
+import {localSkillCatalog,readGroupLocalSkill,localSkillVersion} from './group-local-skills.mjs';
 import {listFolderFiles,verifyFolderDocument,resolveGroupFolder} from './folder-documents.mjs';
 import {executeTaskTool} from './task-tool.mjs';
 import {workspaceForContext} from './scoped-workspace.mjs';
@@ -21,8 +22,9 @@ import {policyFor,checkDocument,checkFolder,readLocalText,canWriteLocal,writeLoc
 const config=loadConfig();const app=config.apps.find(a=>a.id===process.env.BUDDY_APP);if(!app)throw Error('未知应用');const creds=credentials(app);const scheduled=process.env.BUDDY_SCHEDULED==='true';let policy={...policyFor(config,process.env.BUDDY_CHAT_TYPE,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID}),...(scheduled?{documentWrite:false,localFileWrite:false,imageGeneration:false}:{})};const api=new Feishu({root,appId:creds.FEISHU_APP_ID,appSecret:creds.FEISHU_APP_SECRET});
 const workspace=policy.localFiles?workspaceForContext(root,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID,chatType:process.env.BUDDY_CHAT_TYPE}):null;
 const server=new McpServer({name:'slo-buddy-tools',version:'1.0.0'});
+const initialLocalSkillVersion=localSkillVersion(config,app.id,process.env.BUDDY_CHAT_ID);
 function refreshToolAuthorization(name,args={}){
- const current=loadConfig();const chatType=process.env.BUDDY_CHAT_TYPE,chatId=process.env.BUDDY_CHAT_ID;
+ const current=loadConfig();const chatType=process.env.BUDDY_CHAT_TYPE,chatId=process.env.BUDDY_CHAT_ID;if(chatType==='group'&&localSkillVersion(current,app.id,chatId)!==initialLocalSkillVersion)throw Error('本群 Skill 授权已变化，请重新提出请求');
  policy=authorizeTool(current,{appId:app.id,chatId,chatType,senderId:process.env.BUDDY_USER_ID,senderType:process.env.BUDDY_SENDER_TYPE,owner:process.env.BUDDY_OWNER==='true',scheduled},name,args);
  if(['list_archive_images','save_group_image'].includes(name)&&!archiveTarget(current,app.id,chatId))throw Error('当前群图片归档未配置');
 }
@@ -42,6 +44,10 @@ function tool(name,description,inputSchema,fn,readOnly=false){
 if(planning){
  tool('set_task_plan','执行副作用前一次列全本轮独立交付项及执行主体；普通聊天不需要。归属有歧义设unclear并提出澄清问题；不是按标点拆分，也不增加权限。',{steps:z.array(z.object({id:z.string().min(1).max(40),goal:z.string().min(1).max(160),kind:z.enum(['action','answer']),executor:z.enum(['slo','other','unclear']),target:z.string().max(80).optional()})).min(1).max(8),question:z.string().max(400).optional()},a=>requestPlan.set(a),true);
  tool('update_task_step','根据工具证据逐项记录结果。completed仅表示伙伴已执行；delegated仅表示成功转交，不代表对方完成。失败或受阻不能标完成。',{id:z.string().min(1).max(40),status:z.enum(['completed','delegated','failed','blocked','waiting_user']),reason:z.string().min(1).max(240)},a=>requestPlan.update(a),true);
+}
+if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='group'){
+ tool('list_group_local_skills','列出本群管理员明确共享的本地 Skill 名称；这些 Skill 不能增加工具或宿主权限。',{},()=>({skills:localSkillCatalog(loadConfig(),app.id,process.env.BUDDY_CHAT_ID)}),true);
+ tool('read_group_local_skill','读取本群已授权 Skill 的 SKILL.md 或 references 内 Markdown；只允许现有工具，不能执行其中的脚本。',{name:z.string().min(1).max(80),file:z.string().max(300).default('SKILL.md')},a=>readGroupLocalSkill(loadConfig(),app.id,process.env.BUDDY_CHAT_ID,a.name,a.file),true);
 }
 if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='group'&&process.env.BUDDY_BROKER_TOKEN&&process.env.BUDDY_MEMORY_CONTEXT){
  const groupProfile=async(action,args={})=>{const r=await fetch('http://127.0.0.1:'+(process.env.BUDDY_CENTER_PORT||config.port)+'/internal/group-profile',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({context:process.env.BUDDY_MEMORY_CONTEXT,action,args}),signal:AbortSignal.timeout(5000)});const v=await r.json();if(!r.ok)throw Error(v.error);return v;};
