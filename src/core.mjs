@@ -166,10 +166,11 @@ export class Bot {
     if (m.chat_type === 'group' && !owner && role!=='admin' && ['/stop', '停止任务', '/new', '新建会话'].includes(text)) { await reply('只有所有者可以停止群任务或清空群上下文。'); return; }
     if (['/stop', '停止任务'].includes(text)) {
       const active = this.active.get(key);
-      const cancelled=this.quotaQueue?.cancel(key)||0;
+      const appRunning=m.chat_type==='p2p'&&owner&&Object.values(this.store.data.codexAppRetries||{}).some(j=>j.ownerId===user&&j.chatId===m.chat_id&&j.status==='running');
+      const cancelled=(this.quotaQueue?.cancel(key)||0)+(m.chat_type==='p2p'&&owner?(this.appQuotaQueue?.cancel(user,m.chat_id)||0):0);
       this.epochs.set(key,(this.epochs.get(key)||0)+1);
       active?.abort(new Error('用户停止了任务'));
-      await reply(active||cancelled ? '已请求停止当前任务并取消此前排队的请求。已完成的文件修改会保留。' : '目前没有正在执行的任务。'); return;
+      await reply(active||cancelled ? '已请求停止当前任务并取消此前排队的请求。已完成的文件修改会保留。'+(appRunning?'正在执行的 Codex 会话需在原会话停止。':'') : '目前没有正在执行的任务。'); return;
     }
     if (['/new', '新建会话'].includes(text)) {
       if (this.active.has(key)) { await reply('请先 /stop 停止当前任务，再新建会话。'); return; }
@@ -212,6 +213,7 @@ export class Bot {
       const history = this.store.data.history[key] || [];
       inferenceStarted=true;
       const result = await this.agent.run(prepared.text, {
+        originalText:text,
         taskContext:(this.store.data.taskRecords[key]||[]).filter(r=>r.id!==job.id).slice(-3).map(formatTask),
         sender: senderInfo, chatType: m.chat_type, history: history.slice(-this.historyLimit()),
         messageId:m.message_id,chatId: m.chat_id, topicId:m.thread_id||'',replyToMessageId:m.thread_id?m.message_id:'', images: prepared.images,

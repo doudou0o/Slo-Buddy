@@ -90,6 +90,14 @@ if(!scheduled&&process.env.BUDDY_SENDER_TYPE!=='bot'&&process.env.BUDDY_MEMORY_C
  tool('cancel_reminder','取消当前会话/话题本人尚未执行的提醒，先查询真实ID。',{id:z.string().min(1)},a=>reminder('cancel',a));
 }
 
+if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='p2p'&&process.env.BUDDY_OWNER==='true'&&process.env.BUDDY_SENDER_TYPE==='user'&&process.env.BUDDY_MEMORY_CONTEXT&&process.env.BUDDY_BROKER_TOKEN){
+ const recovery=async(action,args={})=>{const r=await fetch('http://127.0.0.1:'+(process.env.BUDDY_CENTER_PORT||config.port)+'/internal/codex-recovery',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({context:process.env.BUDDY_MEMORY_CONTEXT,action,args}),signal:AbortSignal.timeout(120000)});const v=await r.json();if(!r.ok)throw Error(v.error);return v;};
+ tool('list_recovery_status','本人查询续跑队列状态；队列状态不代表原会话任务已完成。',{},()=>recovery('list_status'),true);
+ tool('list_recovery_reviews','本人查询需要核对的续跑任务；先核对已有操作，不自动重试。',{},()=>recovery('list_reviews'),true);
+ tool('resume_quota_tasks','仅本人本轮明确要求继续额度中断的任务时调用；按原话指定范围和任务名称，登记不代表完成。',{scope:z.enum(['both','codex','feishu']).default('both'),target:z.string().max(200).default('')},a=>recovery('resume_tasks',a));
+ tool('confirm_recovery_review','仅本人看过待核对任务并明确确认后调用。单个任务写原话中的名称；多项仅明确说全部时可全部确认。',{scope:z.enum(['codex','feishu','all']).default('codex'),title:z.string().max(200).default('')},a=>recovery('approve_reviews',a));
+}
+
 if(!scheduled&&process.env.BUDDY_OWNER==='true'&&process.env.BUDDY_SENDER_TYPE!=='bot'&&process.env.BUDDY_MEMORY_CONTEXT&&process.env.BUDDY_BROKER_TOKEN){
  const schedule=async(action,args={})=>{const r=await fetch('http://127.0.0.1:'+(process.env.BUDDY_CENTER_PORT||config.port)+'/internal/schedules',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({context:process.env.BUDDY_MEMORY_CONTEXT,action,args}),signal:AbortSignal.timeout(15000)});const v=await r.json();if(!r.ok)throw Error(v.error);return v;};
  tool('list_scheduled_tasks','查询当前会话/话题的通用定时任务、真实ID、状态及服务当前时间。',{},()=>schedule('list'),true);
