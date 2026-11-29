@@ -186,7 +186,8 @@ export class Bot {
     const timer = setTimeout(() => controller.abort(new Error('任务达到时间上限')), this.timeoutMs);
     const started = Date.now();
     this.log('task_started',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id});
-    const progress=new ProgressReporter({send:isBot?async()=>{}:reply,log:this.log});
+    const checkDeliveryAccess=()=>{if(m.chat_type!=='group')return;const paired=!isBot&&(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user);const botPolicy=this.botMessages();if(!this.store.data.groups?.includes(m.chat_id)||(owner&&!paired)||(!owner&&!this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner:false}))||(isBot&&(!botPolicy.enabled||!botPolicy.allowlist?.includes(user)))){const error=Error('群成员授权已撤销，停止投递');error.code='GROUP_ACCESS_REVOKED';throw error}};
+    const progress=new ProgressReporter({send:isBot?async()=>{}:async text=>{checkDeliveryAccess();return reply(text)},log:this.log});
     // The indicator must never delay inference or prevent a reply.
     const thinking = Promise.resolve().then(() => this.addThinking(m.message_id)).catch(error => {
       this.log('thinking_add_failed', { error: error.message });
@@ -214,7 +215,6 @@ export class Bot {
         onUserProgress:text=>progress.report(text),
         onProgress: stage => { job.progress = stage;progress.update(stage); this.store.save(); },
       });
-      const checkDeliveryAccess=()=>{if(m.chat_type==='group'&&!owner&&!this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner})){const error=Error('群成员授权已撤销，停止投递');error.code='GROUP_ACCESS_REVOKED';throw error}};
       checkDeliveryAccess();
       this.store.data.history[key] = [...history, { at: new Date().toISOString(), sender: senderInfo, text: prepared.text.slice(0,4000), imageCount: prepared.images.length }, ...(result?.suppressed?[]:[{ at: new Date().toISOString(), sender: { id: 'assistant', name: '智能体' }, text: String(result?.text ?? result).slice(0,4000) }])].slice(-this.historyLimit());
       await progress.close();
@@ -233,7 +233,7 @@ export class Bot {
       controller.signal.throwIfAborted();
       checkDeliveryAccess();
       if(!isBot&&!result?.silent&&!result?.suppressed){
-        try{job.voiceDelivery=await this.onFinalResponse({message:m,sender:senderInfo,input:text,output:String(result?.text??result),task:job.operations.length>0||Boolean(job.plan)||Boolean(result?.waitingUser),signal:controller.signal,valid:()=>!controller.signal.aborted&&(this.epochs.get(key)||0)===responseEpoch});this.store.save();}
+        try{job.voiceDelivery=await this.onFinalResponse({message:m,sender:senderInfo,input:text,output:String(result?.text??result),task:job.operations.length>0||Boolean(job.plan)||Boolean(result?.waitingUser),signal:controller.signal,valid:()=>{try{checkDeliveryAccess();return !controller.signal.aborted&&(this.epochs.get(key)||0)===responseEpoch}catch{return false}}});this.store.save();}
         catch(error){this.log('voice_failed',{chatId:m.chat_id,error:error.message});}
       }
       controller.signal.throwIfAborted();
@@ -249,7 +249,7 @@ export class Bot {
       job.progress = controller.signal.aborted ? String(controller.signal.reason?.message ?? '已停止') : '执行失败，请查看本地服务日志';
       this.store.save();
       this.log('task_failed', { error: error.message });
-      try { if(!isBot&&error.code!=='GROUP_ACCESS_REVOKED')await reply(`${controller.signal.aborted?job.progress:error.message.includes('缺少权限')||error.message.includes('230027')?'无法读取飞书资源：'+error.message:job.progress}。可以继续发送任务或 /new 新建会话。`); } catch { this.log('failure_reply_failed'); }
+      try { if(!isBot&&error.code!=='GROUP_ACCESS_REVOKED'){checkDeliveryAccess();await reply(`${controller.signal.aborted?job.progress:error.message.includes('缺少权限')||error.message.includes('230027')?'无法读取飞书资源：'+error.message:job.progress}。可以继续发送任务或 /new 新建会话。`);} } catch { this.log('failure_reply_failed'); }
     } finally {
       await progress.close();
       clearTimeout(timer);

@@ -5,3 +5,7 @@ test('failed image tool keeps error explanation visible',async()=>{async functio
 
 test('sent image without follow-up stays silent',async()=>{async function* events(){yield {type:'item.completed',item:{type:'agent_message',text:'我来生成'}};yield {type:'item.completed',item:{type:'mcp_tool_call',tool:'generate_and_send_image',result:{content:[{type:'text',text:'{"sent":true}'}]}}};yield {type:'turn.completed'};}assert.deepEqual(await collectResponse(events()),{text:'[图片已发送]',silent:true});});
 test('unsent image result does not discard the explanation',async()=>{async function* events(){yield {type:'item.completed',item:{type:'mcp_tool_call',tool:'generate_and_send_image',result:{content:[{type:'text',text:'{"sent":false}'}]}}};yield {type:'item.completed',item:{type:'agent_message',text:'图片未能发送'}};yield {type:'turn.completed'};}assert.equal(await collectResponse(events()),'图片未能发送');});
+test('image is not sent if authorization is revoked while generation runs',async()=>{
+ let permitted=true;const events=[],api={request:async()=>events.push('started'),sendFile:async()=>{events.push('image');return {message_id:'id'}}};
+ await assert.rejects(deliverImage({prompt:'test',chatId:'chat',api,authorize:async()=>{if(!permitted)throw Error('revoked')},generate:async()=>{permitted=false;return 'image.png'}}),/revoked/);assert.deepEqual(events,['started']);
+});

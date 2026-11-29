@@ -69,3 +69,14 @@ test('revoked group member cannot receive a result after the model finishes',asy
  await new Promise(resolve=>setImmediate(resolve));c.groupAccess[0].members=[];release();await Promise.all([...bot.pending]);
  assert.deepEqual(sent,[]);assert.equal(store.data.jobs['group:group'].status,'failed');
 });
+
+test('owner pairing revoked during a group task blocks progress and final delivery',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'everbuddy-owner-revoke-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));const store=new Store(dir);store.data.users=['owner'];store.data.groups=['group'];const sent=[];const c=config();
+ const bot=new Bot({store,botOpenId:'bot',send:async(_chat,text)=>sent.push(text),groupAccess:ctx=>groupRole(c,{...ctx,appId:'main'}),agent:{run:async(_text,o)=>{store.data.users=[];await o.onUserProgress('working');return 'group result'}}});
+ bot.accept({sender:{sender_type:'user',sender_id:{open_id:'owner'}},message:{message_id:'one',chat_id:'group',chat_type:'group',message_type:'text',content:JSON.stringify({text:'request'}),mentions:[{id:{open_id:'bot'}}]}});await Promise.all([...bot.pending]);assert.deepEqual(sent,[]);assert.equal(store.data.jobs['group:group'].status,'failed');
+});
+test('bot removed from global allowlist cannot receive an in-flight group result',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'everbuddy-bot-revoke-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));const store=new Store(dir);store.data.users=['owner'];store.data.groups=['group'];const sent=[],c=config();c.groupAccess=[{app:'main',chat:'group',membersMode:'owner',admins:[],members:[],bots:['peer']}];let policy={enabled:true,allowlist:['peer'],maxRounds:3,cooldownSeconds:5};
+ const bot=new Bot({store,botOpenId:'bot',send:async(_chat,text)=>sent.push(text),botMessages:()=>policy,groupAccess:ctx=>groupRole(c,{...ctx,appId:'main'}),agent:{run:async()=>{policy={...policy,allowlist:[]};return 'group result'}}});
+ await bot.handle({sender:{sender_type:'bot',sender_id:{open_id:'peer'}},message:{message_id:'one',chat_id:'group',chat_type:'group',message_type:'text',content:JSON.stringify({text:'request'}),mentions:[{id:{open_id:'bot'}}]}});assert.deepEqual(sent,[]);assert.equal(store.data.jobs['group:group'].status,'failed');
+});

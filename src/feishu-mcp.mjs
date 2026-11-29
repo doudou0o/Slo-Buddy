@@ -42,9 +42,9 @@ if(planning){
  tool('set_task_plan','执行副作用前一次列全本轮独立交付项及执行主体；普通聊天不需要。归属有歧义设unclear并提出澄清问题；不是按标点拆分，也不增加权限。',{steps:z.array(z.object({id:z.string().min(1).max(40),goal:z.string().min(1).max(160),kind:z.enum(['action','answer']),executor:z.enum(['slo','other','unclear']),target:z.string().max(80).optional()})).min(1).max(8),question:z.string().max(400).optional()},a=>requestPlan.set(a),true);
  tool('update_task_step','根据工具证据逐项记录结果。completed仅表示伙伴已执行；delegated仅表示成功转交，不代表对方完成。失败或受阻不能标完成。',{id:z.string().min(1).max(40),status:z.enum(['completed','delegated','failed','blocked','waiting_user']),reason:z.string().min(1).max(240)},a=>requestPlan.update(a),true);
 }
-if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='group'&&process.env.BUDDY_BROKER_TOKEN){
+if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='group'&&process.env.BUDDY_BROKER_TOKEN&&process.env.BUDDY_MEMORY_CONTEXT){
  tool('list_mention_targets','列出当前群中已识别的成员及机器人ID',{ },()=>{const data=JSON.parse(fs.readFileSync(path.join(root,'.private',app.id,'state.json'),'utf8'));return mentionTargets(data,process.env.BUDDY_CHAT_ID);},true);
- if(process.env.BUDDY_SENDER_TYPE!=='bot')tool('mention_group','仅用户明确要求时，真正@当前群里的指定成员或白名单机器人并发送文字。单项发送后不重复通知；多项请求仍需继续处理并说明其他项结果。',{ids:z.array(z.string()).min(1).max(10),text:z.string().min(1).max(4000)},async a=>{const r=await fetch('http://127.0.0.1:'+loadConfig().port+'/internal/mention',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({app:app.id,chatId:process.env.BUDDY_CHAT_ID,topicId:process.env.BUDDY_TOPIC_ID||'',...a}),signal:AbortSignal.timeout(30000)});const v=await r.json();if(!r.ok)throw Error(v.error);return v;});
+ if(process.env.BUDDY_SENDER_TYPE!=='bot')tool('mention_group','仅用户明确要求时，真正@当前群里的指定成员或白名单机器人并发送文字。单项发送后不重复通知；多项请求仍需继续处理并说明其他项结果。',{ids:z.array(z.string()).min(1).max(10),text:z.string().min(1).max(4000)},async a=>{const r=await fetch('http://127.0.0.1:'+loadConfig().port+'/internal/mention',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({context:process.env.BUDDY_MEMORY_CONTEXT,ids:a.ids,text:a.text}),signal:AbortSignal.timeout(30000)});const v=await r.json();if(!r.ok)throw Error(v.error);return v;});
 }
 const ledgerIds = process.env.BUDDY_CHAT_TYPE === 'group' && !scheduled && process.env.BUDDY_SENDER_TYPE !== 'bot'
   ? documentRegistry(app.id, process.env.BUDDY_CHAT_ID + ':group-ledger').ids()
@@ -117,7 +117,7 @@ if(policy.imageGeneration){
  tool('generate_and_send_image','仅在用户明确要求画图并发送时使用。生成一张新图片并自动发送到当前飞书会话；不接受本地路径、其他收件人或资源链接。每次请求最多一张。',{prompt:z.string().min(1).max(4000),status_text:z.string().min(1).max(200).optional().describe('简短生成中提示，如：我来试着生成一张卡皮巴拉，图片还在生成中，再等一会儿。')},async a=>{
   if(used)throw Error('本轮已调用画图工具，不能重复生成或发送');used=true;
   const controller=new AbortController();workers.add(controller);const timer=setTimeout(()=>controller.abort(new Error('画图超时')),480000);
-  try{return await deliverImage({prompt:a.prompt,statusText:a.status_text,chatId:process.env.BUDDY_CHAT_ID,replyToMessageId:process.env.BUDDY_REPLY_MESSAGE_ID,signal:controller.signal,api,generate:generateImage});}
+  try{return await deliverImage({prompt:a.prompt,statusText:a.status_text,chatId:process.env.BUDDY_CHAT_ID,replyToMessageId:process.env.BUDDY_REPLY_MESSAGE_ID,signal:controller.signal,api,generate:generateImage,authorize:async()=>{refreshToolAuthorization('generate_and_send_image');if(!process.env.BUDDY_MEMORY_CONTEXT||!process.env.BUDDY_BROKER_TOKEN)throw Error('图片投递上下文无效');const r=await fetch('http://127.0.0.1:'+(process.env.BUDDY_CENTER_PORT||config.port)+'/internal/authorize',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({context:process.env.BUDDY_MEMORY_CONTEXT,action:'image'}),signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('图片投递授权已撤销或不可验证')}});}
   finally{clearTimeout(timer);workers.delete(controller);}
  });
 }
