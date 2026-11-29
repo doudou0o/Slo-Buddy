@@ -5,11 +5,14 @@ export function prepareJulySchedules({sourceConfig,sourceState,targetConfig,targ
  const config=structuredClone(targetConfig),state={},items=[],used=new Set(config.schedules.map(j=>j.id));
  for(const old of sourceConfig.schedules){
   if(!old||typeof old.id!=='string'||used.has(old.id))throw Error('旧任务 ID 无效或与目标冲突');used.add(old.id);
-  if(old.type!=='message'){items.push({id:old.id,type:old.type||'unknown',status:'unsupported'});continue;}
+  if(!['message','group-daily'].includes(old.type)){items.push({id:old.id,type:old.type||'unknown',status:'unsupported'});continue;}
+  if(old.type==='group-daily'&&(old.origin!=='openclaw-migrated'||!targetConfig.groupAccess?.some(g=>g.app===old.app&&g.chat===old.chatId)))throw Error('旧群日报来源或目标群配置未核验');
   const target=targetStates[old.app];const chat=target?.chats?.[old.chatId];if(!target||!((chat?.type==='p2p')||(chat?.type==='group'&&target.groups?.includes(old.chatId))||(!chat&&target.groups?.includes(old.chatId))))throw Error('目标应用或会话身份未迁移');
+  if(old.type==='group-daily'&&!target.groups?.includes(old.chatId))throw Error('目标群身份未迁移');
+  if(old.type==='group-daily')config.groupAccess.find(g=>g.app===old.app&&g.chat===old.chatId).dailyContextEnabled=true;
   if(typeof old.prompt!=='string'||!old.prompt||typeof old.timezone!=='string'||typeof old.enabled!=='boolean')throw Error('旧消息任务结构无效');
   if(Boolean(old.at)===Boolean(old.cron))throw Error('旧任务时间格式无效');
-  const job={id:old.id,app:old.app,chatId:old.chatId,name:old.name||'',type:'message',prompt:old.prompt,timezone:old.timezone,cron:old.cron||'0 0 * * *',enabled:false,...(old.at?{runAt:old.at}:{}),...(old.topicId?{topicId:old.topicId}:{}),...(old.mentions?{mentions:old.mentions}:{})};
+  const job={id:old.id,app:old.app,chatId:old.chatId,name:old.name||'',type:old.type,prompt:old.prompt,timezone:old.timezone,cron:old.cron||'0 0 * * *',enabled:false,...(old.at?{runAt:old.at}:{}),...(old.topicId?{topicId:old.topicId}:{}),...(old.mentions?{mentions:old.mentions}:{})};
   const prior=sourceState[old.id];if(prior!==undefined&&(!prior||typeof prior!=='object'||Array.isArray(prior)))throw Error('旧任务状态无效');
   let onceClaimed=false;if(old.at){if(!Number.isFinite(Date.parse(old.at)))throw Error('旧任务时间无效');const knownUnclaimed=prior&&!prior.lastSlot&&['pending','scheduled',undefined].includes(prior.status)&&prior.nextAt===old.at;onceClaimed=!knownUnclaimed;}
   config.schedules.push(job);state[job.id]={status:'migration_review',...(job.runAt?{onceClaimed}:{}),migrationOriginalStatus:prior?.status||'unknown',migrationOriginalEnabled:old.enabled,...(prior?.lastSlot?{migrationOriginalLastSlot:prior.lastSlot}:{})};
