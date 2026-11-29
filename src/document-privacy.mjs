@@ -11,3 +11,10 @@ export async function ensureDocumentPrivacy(api,id){
  if(state!=='closed')throw Error('链接分享状态未确认关闭');
  return 'closed';
 }
+
+// Existing documents are never modified here. An unknown or open sharing state blocks writes.
+export async function requireDocumentPrivate(api,id){
+ const route='/drive/v1/permissions/'+encodeURIComponent(id)+'/public?type=docx';
+ const result=await api.request(route);
+ if(result?.permission_public?.link_share_entity!=='closed')throw Error('文档链接分享未关闭或无法核实，请管理员检查；未修改分享设置，也未写入文档');
+}
