@@ -17,5 +17,5 @@ export function allowedGroupSkills(config,appId,chatId){
 
 export function groupContext(config,appId,chatId){
  const group=config.groupAccess?.find(x=>x.app===appId&&x.chat===chatId);
- return {background:group?.background||'',preferences:group?.preferences||'',webSearchEnabled:group?.webSearchEnabled===true};
+ return {background:group?.background||'',preferences:group?.preferences||'',defaultFolder:group?.defaultFolder||'',webSearchEnabled:group?.webSearchEnabled===true};
 }

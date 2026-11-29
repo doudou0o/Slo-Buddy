@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-function current(config,app,chat){const entry=config.groupAccess?.find(g=>g.app===app&&g.chat===chat);const background=entry?.background||'',preferences=entry?.preferences||'';return {background,preferences,version:crypto.createHash('sha256').update(JSON.stringify([background,preferences])).digest('hex')};}
+function current(config,app,chat){const entry=config.groupAccess?.find(g=>g.app===app&&g.chat===chat);const background=entry?.background||'',preferences=entry?.preferences||'',defaultFolder=entry?.defaultFolder||'';return {background,preferences,defaultFolder,version:crypto.createHash('sha256').update(JSON.stringify([background,preferences,defaultFolder])).digest('hex')};}
 export function groupProfileAction({context,action,args={},load,save}){
  const {scope}=context;if(scope?.type!=='group'||!scope.app||!scope.chat)throw Error('仅能管理当前群配置');
  const config=load(),before=current(config,scope.app,scope.chat);if(action==='get')return before;

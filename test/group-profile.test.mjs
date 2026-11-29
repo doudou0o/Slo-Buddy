@@ -33,3 +33,6 @@ test('uncertain persistence is returned as unverified without claiming a confirm
  const noWrite=groupProfileAction({context,action:'update',args,load,save:()=>{}});assert.equal(noWrite.verification,'unverified');assert.match(noWrite.message,/不要重复/);
  const failed=groupProfileAction({context,action:'update',args,load,save:()=>{throw Error('unknown write status')}});assert.equal(failed.updated,false);assert.equal(failed.verification,'unverified');assert.match(failed.message,/不要重复/);
 });
+test('a concurrent default-folder change invalidates a pending profile update',()=>{
+ let c=config();c.groupAccess=[rule('group',{defaultFolder:'folder-a',policy:{...c.policies.group,allowedFolders:['folder-a','folder-b']}})];const context={scope:{app:'main',chat:'group',type:'group'}},load=()=>c;const before=groupProfileAction({context,action:'get',load});c.groupAccess[0].defaultFolder='folder-b';assert.throws(()=>groupProfileAction({context,action:'update',args:{version:before.version,appendPreferences:'new'},load,save:()=>{}}),/已变化/);
+});

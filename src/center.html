@@ -120,6 +120,7 @@ button{border:1px solid var(--line);background:var(--raised);color:var(--ink);bo
  <label class="toggle-row" for="groupPolicyOverride">使用此群独立资源设置<input id="groupPolicyOverride" type="checkbox"></label>
  <div id="groupResourceFields" class="switch-list"></div>
  <div class="field"><label for="groupAllowedDocuments">此群文档白名单</label><textarea id="groupAllowedDocuments"></textarea></div>
+ <div class="field"><label for="groupDefaultFolder">本群默认文档文件夹（Token 或飞书文件夹链接）</label><input id="groupDefaultFolder" autocomplete="off"><p class="hint">必须先加入本群文件夹白名单；读取和追加仍由下方权限开关控制。</p></div>
  <div class="field"><label for="groupAllowedFolders">此群文件夹白名单</label><textarea id="groupAllowedFolders"></textarea></div>
  <div class="form-footer"><p class="hint">群内管理员可使用会话控制；资源设置对整个群生效，群成员隔离仍由运行环境提供。</p><button type="button" onclick="saveGroupAccess()">保存此群设置</button></div>
  </fieldset>
@@ -228,6 +229,7 @@ async function saveKnowledge(){try{const v=await request('/api/memory',{private:
 const groupSkillNames=['group-ledger','reminders','group-image-archive','meituan-takeaway','weather','workspace-files','feishu-documents'];
 const groupResourceKeys=['localFiles','localFileWrite','documentRead','documentWrite','folderDocumentRead','folderDocumentWrite','imageGeneration','allowCreateDocuments'];
 const groupResourceLabels={localFiles:'允许读群工作区',localFileWrite:'允许写群工作区',documentRead:'允许读取飞书文档',documentWrite:'允许写入飞书文档',folderDocumentRead:'允许读白名单文件夹内直接子文档',folderDocumentWrite:'允许追加白名单文件夹内直接子文档',imageGeneration:'允许生图',allowCreateDocuments:'允许创建文档'};
+function folderToken(value){value=value.trim();if(!value)return '';if(/^[A-Za-z0-9_-]{1,200}$/.test(value))return value;let u;try{u=new URL(value)}catch{throw Error('默认文件夹链接无效')}if(!/(^|\.)(feishu\.cn|larksuite\.com)$/.test(u.hostname)||u.protocol!=='https:')throw Error('默认文件夹链接无效');const m=u.pathname.match(/^\/drive\/folder\/([A-Za-z0-9_-]+)\/?$/);if(!m)throw Error('默认文件夹链接无效');return m[1]}
 function splitIds(id){return $(id).value.split('\n').map(x=>x.trim()).filter(Boolean)}
 function renderGroupAccess(current){
  $('groupAccessDefault').value=current.config.groupAccessDefault||'all';
@@ -245,7 +247,7 @@ function showGroupAccess(){
  $('groupMembersMode').value=entry?.membersMode||state.config.groupAccessDefault||'all';
  for(const [id,key] of [['groupAdmins','admins'],['groupMembers','members'],['groupBots','bots']])$(id).value=(entry?.[key]||[]).join('\n');
  const skills=$('groupSkills');skills.replaceChildren();for(const name of groupSkillNames){const label=text('label',name),input=document.createElement('input');label.className='toggle-row';input.type='checkbox';input.id='groupSkill-'+name;input.checked=!entry?.skills||entry.skills.includes(name);label.prepend(input);skills.append(label)}
- $('groupContextFiles').value=(entry?.contextFiles||[]).join('\n');$('groupWebSearch').checked=entry?.webSearchEnabled===true;$('groupBackground').value=entry?.background||'';$('groupPreferences').value=entry?.preferences||'';
+ $('groupDefaultFolder').value=entry?.defaultFolder||'';$('groupContextFiles').value=(entry?.contextFiles||[]).join('\n');$('groupWebSearch').checked=entry?.webSearchEnabled===true;$('groupBackground').value=entry?.background||'';$('groupPreferences').value=entry?.preferences||'';
  $('groupPolicyOverride').checked=Boolean(entry?.policy);const p=entry?.policy||state.config.policies.group;
  const fields=$('groupResourceFields');fields.replaceChildren();
  for(const key of groupResourceKeys){const label=text('label',groupResourceLabels[key]),input=document.createElement('input');label.className='toggle-row';input.type='checkbox';input.id='groupResource-'+key;input.checked=Boolean(p[key]);label.prepend(input);fields.append(label)}
@@ -253,7 +255,7 @@ function showGroupAccess(){
 }
 async function saveGroupAccess(){try{
  const [app,chat]=JSON.parse($('groupAccessTarget').value||'[]');if(!app||!chat)throw Error('请先选择已登记群');
- const entry={app,chat,membersMode:$('groupMembersMode').value,admins:splitIds('groupAdmins'),members:splitIds('groupMembers'),bots:splitIds('groupBots'),webSearchEnabled:$('groupWebSearch').checked,contextFiles:$('groupContextFiles').value.split('\n').map(x=>x.trim()).filter(Boolean),skills:groupSkillNames.filter(name=>$('groupSkill-'+name).checked),background:$('groupBackground').value,preferences:$('groupPreferences').value};
+ const entry={app,chat,membersMode:$('groupMembersMode').value,admins:splitIds('groupAdmins'),members:splitIds('groupMembers'),bots:splitIds('groupBots'),defaultFolder:folderToken($('groupDefaultFolder').value),webSearchEnabled:$('groupWebSearch').checked,contextFiles:$('groupContextFiles').value.split('\n').map(x=>x.trim()).filter(Boolean),skills:groupSkillNames.filter(name=>$('groupSkill-'+name).checked),background:$('groupBackground').value,preferences:$('groupPreferences').value};
  if($('groupPolicyOverride').checked){entry.policy={allowAllDocuments:false,allowedDocuments:splitIds('groupAllowedDocuments'),allowedFolders:splitIds('groupAllowedFolders')};for(const key of groupResourceKeys)entry.policy[key]=$('groupResource-'+key).checked;}
  state.config.groupAccessDefault=$('groupAccessDefault').value;state.config.groupAccess=[...(state.config.groupAccess||[]).filter(g=>g.app!==app||g.chat!==chat),entry];await persist();
  }catch(e){notify(e.message)}}

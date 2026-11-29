@@ -15,7 +15,7 @@ test('per-group role policy isolates users and preserves old installation defaul
 test('configuration rejects duplicate groups and invalid access rules',()=>{
  const c=config();const g={app:'main',chat:'g',membersMode:'allowlist',admins:[],members:[],bots:[]};c.groupAccess=[g];validate(c);
  assert.throws(()=>validate({...c,groupAccess:[g,g]}));assert.throws(()=>validate({...c,groupAccess:[{...g,members:['x','x']}]}));
- assert.throws(()=>validate({...c,groupAccess:[{...g,app:'unknown'}]}));assert.throws(()=>validate({...c,groupAccessDefault:'allowlist'}));assert.throws(()=>validate({...c,groupAccess:[{...g,webSearchEnabled:'yes'}]}),/搜索开关/);
+ assert.throws(()=>validate({...c,groupAccess:[{...g,app:'unknown'}]}));assert.throws(()=>validate({...c,groupAccessDefault:'allowlist'}));assert.throws(()=>validate({...c,groupAccess:[{...g,defaultFolder:'not-authorized'}]}),/默认文件夹/);assert.doesNotThrow(()=>validate({...c,groupAccess:[{...g,defaultFolder:'folder-a',policy:{...c.policies.group,allowedFolders:['folder-a']}}]}));assert.throws(()=>validate({...c,groupAccess:[{...g,webSearchEnabled:'yes'}]}),/搜索开关/);
 });
 test('bot verifies membership at acceptance and again before queued execution',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'everbuddy-access-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));

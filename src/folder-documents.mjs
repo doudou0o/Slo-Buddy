@@ -1,3 +1,9 @@
+export function resolveGroupFolder(config,appId,chatId,explicit=''){
+ if(explicit)return explicit;
+ const folder=config.groupAccess?.find(g=>g.app===appId&&g.chat===chatId)?.defaultFolder;
+ if(!folder)throw Error('当前群未配置默认文档文件夹，请指定已授权文件夹');
+ return folder;
+}
 // Folder grants are explicit and checked again for every operation. Shortcuts are not followed.
 function allowed(policy,folder,write=false){
  if(typeof folder!=='string'||!folder||!policy.allowedFolders?.includes(folder))throw Error('文件夹不在当前会话白名单');
