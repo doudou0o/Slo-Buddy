@@ -5,7 +5,10 @@ const permissions={list_local_files:'localFiles',search_local_files:'localFiles'
 const toolSkills={browser_action:'meituan-takeaway',get_weather:'weather',list_local_files:'workspace-files',search_local_files:'workspace-files',read_local_file:'workspace-files',write_local_file:'workspace-files',list_folder_files:'feishu-documents',read_folder_document:'feishu-documents',append_folder_document:'feishu-documents',read_document:'feishu-documents',list_document_blocks:'feishu-documents',download_document_media:'feishu-documents',append_document:'feishu-documents',create_document:'feishu-documents',list_conversation_images:'feishu-documents',insert_document_image:'feishu-documents',list_archive_images:'group-image-archive',save_group_image:'group-image-archive',list_reminders:'reminders',create_reminder:'reminders',cancel_reminder:'reminders',list_scheduled_tasks:'reminders',create_scheduled_task:'reminders',manage_scheduled_task:'reminders'};
 export function authorizeTool(config,context,name,args={}){
  const {appId,chatId,chatType,senderId,senderType,owner,scheduled}=context;
- if(chatType==='group'&&!scheduled&&!groupRole(config,{appId,chatId,senderId,senderType,owner}))throw Error('当前群成员授权已撤销');
+ const role=chatType==='group'&&!scheduled?groupRole(config,{appId,chatId,senderId,senderType,owner}):null;
+ if(chatType==='group'&&!scheduled&&!role)throw Error('当前群成员授权已撤销');
+ if(['get_group_profile','update_group_profile'].includes(name)&&(chatType!=='group'||scheduled))throw Error('仅当前群可管理群配置');
+ if(name==='update_group_profile'&&(senderType!=='user'||!['owner','admin'].includes(role)))throw Error('只有群所有者或管理员可以更新群配置');
  const skills=chatType==='group'?allowedGroupSkills(config,appId,chatId):undefined;
  const skill=name==='read_skill'?args.name:toolSkills[name];
  if(skills&&skill&&!skills.includes(skill))throw Error('当前群未授权此技能');

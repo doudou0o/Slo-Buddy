@@ -29,3 +29,8 @@ test('member web search policy is rechecked for each model step',async()=>{
  const container={run:async({webSearchEnabled})=>{search.push(webSearchEnabled);if(search.length===1){c.groupAccess[0].webSearchEnabled=false;return {answer:'',tool:'get_weather',arguments_json:'{}'}}return {answer:'ok',tool:'',arguments_json:'{}'}}};
  const agent=createGroupMemberAgent({getSettings:()=>c,makeBroker:()=>broker,makeContainer:()=>container});assert.equal(await agent.run('hi',options()),'ok');assert.deepEqual(search,[true,false]);
 });
+test('group admin receives updated group settings in the next model step',async()=>{
+ const c=config();c.groupAccess[0].admins=['member'];let step=0,secondPrompt;const broker={connect:async()=>{},list:async()=>[{name:'update_group_profile',inputSchema:{}}],call:async()=>({content:[{type:'text',text:JSON.stringify({updated:true,background:'new facts',preferences:'new preference',verification:'verified'})}]}),close:async()=>{}};
+ const agent=createGroupMemberAgent({getSettings:()=>c,makeBroker:()=>broker,makeContainer:()=>({run:async({prompt})=>{step++;if(step===1)return {answer:'',tool:'update_group_profile',arguments_json:'{}'};secondPrompt=JSON.parse(prompt);return {answer:'saved',tool:'',arguments_json:'{}'}}})});
+ assert.equal(await agent.run('update',options()),'saved');assert.equal(secondPrompt.groupBackground,'new facts');assert.equal(secondPrompt.groupPreferences,'new preference');
+});
