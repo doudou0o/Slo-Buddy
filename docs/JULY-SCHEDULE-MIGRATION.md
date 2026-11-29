@@ -2,7 +2,16 @@
 
 `prepare-july-schedules.mjs` 把旧版 `message` 任务转换为 **禁用状态** 的新配置草案，不启动定时器、不写入正在运行的安装。旧版 `at` 转换为 `runAt`；一次性任务只有旧状态明确显示尚未认领才保留未认领，否则保守设为已认领。旧版群日报和其他专属任务列为 `unsupported`，不会被跳过后当成已迁移。
 
-准备一个本地输入 JSON，包含 `sourceConfig`（旧备份配置对象）、`sourceState`（旧备份 scheduler 状态对象）、`targetConfig`（新安装配置对象）和 `targetStates`（按应用 ID 索引的已迁移会话状态对象）。这些数据含私人内容，仅放受限本地目录：
+准备本地输入 JSON，指定旧备份配置、旧备份 scheduler 状态、新配置和按应用 ID 索引的新会话状态的绝对路径。工具直接读取文件，不必手工复制内容；也支持传入相应的内存对象。状态与输出含私人内容，仅放受限本地目录：
+
+```json
+{
+  "sourceConfigPath": "/absolute/private/backup/config/buddy.json",
+  "sourceStatePath": "/absolute/private/backup/.private/scheduler.json",
+  "targetConfigPath": "/absolute/private/staging/config/buddy.json",
+  "targetStatePaths": {"main": "/absolute/private/staging/.private/main/state.json"}
+}
+```
 
 ```sh
 node scripts/prepare-july-schedules.mjs /absolute/private/input.json /absolute/private/new-stage.json
