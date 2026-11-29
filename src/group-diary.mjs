@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {requireDocumentPrivate} from './document-privacy.mjs';
 export function diaryDay(now){const date=now.toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});return {date,start:new Date(date+'T00:00:00+08:00').getTime(),end:now.getTime()};}
 function textOf(m){
  if(m.deleted||m.body?.content==='This message was recalled')return '';
@@ -20,8 +21,9 @@ export async function runGroupDiary(job,{api,dir,generate,generateIllustration,t
  if(state.complete)return {...state,alreadyWritten:true};
  const marker='日记 · '+date;const existing=await api.readDocument(job.diary.documentId);
  if(!state.textWritten&&existing.content.includes(marker)){state={...state,complete:true,recovered:true,date,url:job.diary.url};save();return state;}
+ if(!state.textWritten&&state.textAttempted)throw Error('上次日记写入结果未确认，请核查文档后再继续，未重复写入');
  if(!state.draft){const messages=await diaryMessages({api,chatId:job.chatId,topicIds,now});if(!messages.some(m=>m.senderType==='user'))return {skipped:true,date,reason:'今天没有可读取的真人发言，不硬凑日记'};const raw=await generate(diaryPrompt({date,messages,personaName}));const draft=typeof raw==='string'?JSON.parse(raw):raw;if(typeof draft.title!=='string'||draft.title.length>100||typeof draft.body!=='string'||!draft.body.trim()||draft.body.length>6000||draft.body.split('\n').length>35||typeof draft.illustration!=='string'||draft.illustration.length>1800||!Array.isArray(draft.source_ids)||!draft.source_ids.length||draft.source_ids.some(id=>!messages.some(m=>m.id===id)))throw Error('日记输出格式或来源不完整，未写入');const urls=draft.body.match(/https?:\/\/[^\s<>）)]+/g)||[];if(urls.some(u=>!messages.some(m=>m.text.includes(u))||/[?&](token|key|sign|auth|code)=/i.test(u)))throw Error('日记引用了未验证或含凭证的链接');state={date,draft,sourceCount:messages.length,cutoff:now.toISOString(),url:job.diary.url};save();}
- if(!state.textWritten){await api.appendDocument(job.diary.documentId,marker+'｜'+state.draft.title+'\n'+state.draft.body+'\n（记录截至北京时间 '+now.toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'）',{headingFirst:true,links:true});state.textWritten=true;save();}
- if(state.draft.illustration&&job.diary.illustrate&&generateIllustration){try{const file=await generateIllustration('为群日记画一张温柔手绘插画，低饱和暖色。不添加文字和水印。以下是氛围创作，不是事件照片：'+state.draft.illustration);await api.insertImage(job.diary.documentId,file);state.imageStatus='inserted';}catch(e){state.imageStatus='failed';state.imageError=e.message;}save();}
+ if(!state.textWritten){await requireDocumentPrivate(api,job.diary.documentId);const latest=await api.readDocument(job.diary.documentId);if(latest.content.includes(marker)){state.textWritten=true;state.recovered=true;save();}else{state.textAttempted=true;save();await api.appendDocument(job.diary.documentId,marker+'｜'+state.draft.title+'\n'+state.draft.body+'\n（记录截至北京时间 '+now.toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'）',{headingFirst:true,links:true});const verified=await api.readDocument(job.diary.documentId);if(!verified.content.includes(marker))throw Error('日记写入未能回读确认，请核查后再继续');state.textWritten=true;save();}}
+ if(state.draft.illustration&&job.diary.illustrate&&generateIllustration){try{await requireDocumentPrivate(api,job.diary.documentId);const file=await generateIllustration('为群日记画一张温柔手绘插画，低饱和暖色。不添加文字和水印。以下是氛围创作，不是事件照片：'+state.draft.illustration);await requireDocumentPrivate(api,job.diary.documentId);await api.insertImage(job.diary.documentId,file);state.imageStatus='inserted';}catch(e){state.imageStatus='failed';state.imageError=e.message;}save();}
  state.complete=true;save();return {date,url:state.url,sourceCount:state.sourceCount,imageStatus:state.imageStatus||'not_needed',written:true};
 }
