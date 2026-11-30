@@ -13,6 +13,15 @@ node scripts/migrate-july-state.mjs verify /absolute/path/to/new-staging
 
 此工具不迁移群策略和工作区、配置、飞书远端资源、定时任务及图片等附件。飞书额度恢复队列支持保守有限重试：旧格式待执行或中途运行的任务会停为 interrupted，不会自动重放；任何可能产生副作用或交付状态不明的任务均需人工核查。Codex 桌面恢复需本人在私聊明确发起；旧版未完成队列先隔离待核对，不会自动运行。已有定时任务的迁移、去重及唯一消费者检查必须单独完成。实际切换前还需要群权限、附件、真实飞书交互和完整回滚演练。
 
+附件可单独暂存和校验：
+
+```sh
+node scripts/migrate-july-artifacts.mjs migrate /absolute/path/to/stopped-source /absolute/path/to/new-artifact-stage
+node scripts/migrate-july-artifacts.mjs verify /absolute/path/to/new-artifact-stage
+```
+
+工具保留 `artifacts/` 下文件的相对路径、逐文件 SHA-256 和大小，拒绝软链接、硬链接、特殊文件、超过 64 MiB 的单文件及正在运行的源服务；目标必须是独立新目录，失败后的不完整目录不能用于恢复。它不跟随链接，也不自动合并到运行中的安装。源数据、状态数据库和附件需来自同一经过核验的一致性备份；服务锁和逐文件核验不能证明其他写入者已停止或多个来源处于同一时刻。暂存数据含私密附件，不要提交或公开。
+
 迁移前可只读统计旧恢复队列的状态数量，不显示任务内容或身份，也不会启动或重新安排任务：
 
 ```bash
