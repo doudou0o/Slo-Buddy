@@ -133,11 +133,13 @@ export class Bot {
         this.store.data.users = [user];
         this.store.data.pairing = null;
         this.store.data.chats ??= {}; this.store.data.chats[m.chat_id] = { type: m.chat_type };
+        this.store.data.ownerPrivateChats ??= {}; this.store.data.ownerPrivateChats[user]=m.chat_id;
         this.store.save();
         await reply('配对成功。现在可以直接发任务；发送 /help 查看命令。');
       }
       return;
     }
+    if(owner&&m.chat_type==='p2p'&&this.store.data.ownerPrivateChats?.[user]!==m.chat_id){this.store.data.ownerPrivateChats??={};this.store.data.ownerPrivateChats[user]=m.chat_id;this.store.save();}
     if(!isBot && m.chat_type==='group'){
       this.store.data.mentionDirectory??={};const directory=this.store.data.mentionDirectory[m.chat_id]??={};
       for(const mention of m.mentions||[]){const id=mention.id?.open_id;if(id&&id!==this.botOpenId&&['user','bot'].includes(mention.mentioned_type))directory[id]={id,name:mention.name||id,type:mention.mentioned_type};}
@@ -146,6 +148,8 @@ export class Bot {
     this.store.data.chats ??= {}; this.store.data.chats[m.chat_id] = { type: m.chat_type };
     if(m.thread_id){this.store.data.topics??={};this.store.data.topics[m.thread_id]={chatId:m.chat_id,rootMessageId:m.root_id||m.message_id};}
     this.store.save();
+    const approval=owner&&m.chat_type==='p2p'&&text.match(/^确认发送 ([A-F0-9]{16})$/);
+    if(approval&&this.groupReviews){try{await this.groupReviews.approve({scope:{app:this.appId,type:'private',chat:m.chat_id},owner:true,senderType:'user',senderId:user,originalText:text},approval[1]);await reply('已按确认发送到原群。');}catch(error){await reply(error.message);}return;}
     const media = ['image', 'file', 'post', 'sticker', 'emotion'].includes(m.message_type) && this.prepareMedia;
     if (!media && (m.message_type !== 'text' || !text)) { await reply('暂不支持这类消息。可以发送文字、图片或图文消息；群内请 @智能体。'); return; }
     if (text.length > 20000) { await reply('这条消息太长，请拆成几条发送。'); return; }

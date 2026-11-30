@@ -56,7 +56,9 @@ test('pairing is single-owner, persistent and consumes the code', async t => {
   const other = event(`/pair ${code}`); other.sender.sender_id.open_id = 'stranger';
   bot.accept(other); await drain(bot);
   assert.deepEqual(new Store(dir).data.users, ['owner']);
+  assert.equal(new Store(dir).data.ownerPrivateChats.owner,'chat');
 });
+test('group review confirmation is handled only in the paired owner private chat',async t=>{let modelCalls=0;const {bot,store,sent}=fixture(t,async()=>{modelCalls++;return 'model'});store.data.users=['owner'];bot.appId='main';let approved;bot.groupReviews={approve:async(ctx,id)=>{approved={ctx,id}}};bot.accept(event('确认发送 ABCDEF0123456789'));await drain(bot);assert.equal(approved.id,'ABCDEF0123456789');assert.equal(approved.ctx.scope.chat,'chat');assert.equal(store.data.ownerPrivateChats.owner,'chat');assert.equal(modelCalls,0);assert.match(sent.at(-1)[1],/已按确认发送/);});
 test('WS acceptance is immediate, duplicates never run twice, progress and stop work', async t => {
   let calls = 0;
   const { bot, store, sent } = fixture(t, (_text, { signal, onProgress }) => {
