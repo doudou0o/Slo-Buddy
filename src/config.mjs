@@ -10,6 +10,7 @@ export const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'
 export const configFile=path.join(root,'config/buddy.json');
 export function validate(c){
  if(!c||!c.persona||!c.policies||!Array.isArray(c.apps)||!Array.isArray(c.schedules))throw Error('配置结构不完整');
+ if(c.schemaVersion!==undefined&&c.schemaVersion!==1)throw Error('配置版本不受支持，请使用匹配版本或先执行升级');
  if(!Number.isInteger(c.historyLimit)||c.historyLimit<2||c.historyLimit>100)throw Error('上下文条数须为2至100');
  if(!Number.isInteger(c.port)||c.port<1024||c.port>65535)throw Error('端口须为1024至65535');
  if(c.inheritGlobalPersona!==undefined&&typeof c.inheritGlobalPersona!=='boolean')throw Error('基础人设继承开关须为布尔值');
