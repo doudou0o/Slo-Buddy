@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {Client} from '@modelcontextprotocol/sdk/client/index.js';import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+import {documentCreateIntent} from '../src/document-create-intent.mjs';
 
 test('MCP uses the current group default folder for listing, reading and creation',async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'everbuddy-default-folder-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));for(const dir of ['src','skills'])fs.cpSync(new URL('../'+dir,import.meta.url),path.join(root,dir),{recursive:true});fs.symlinkSync(path.resolve('node_modules'),path.join(root,'node_modules'),'dir');fs.mkdirSync(path.join(root,'config'));fs.mkdirSync(path.join(root,'.private/apps'),{recursive:true});
@@ -8,5 +9,9 @@ test('MCP uses the current group default folder for listing, reading and creatio
  const list=await call('list_folder_files',{});assert.equal(list.isError,undefined);assert.equal(data(list).files[0].token,'doc-root-a');const read=await call('read_folder_document',{document:'doc-root-a'});assert.equal(read.isError,undefined);assert.equal(data(read).content,'fixture document');assert.equal((await call('read_folder_document',{document:'doc-root-b'})).isError,true);
  const blocked=await call('append_folder_document',{document:'doc-open',text:'fixture document'});assert.equal(blocked.isError,true);assert.match(blocked.content[0].text,/链接分享/);const appended=await call('append_folder_document',{document:'doc-root-a',text:'fixture document'});assert.equal(appended.isError,undefined);assert.equal(data(appended).verification,'verified');
  const created=await call('create_document',{title:'example'});assert.equal(created.isError,undefined);assert.equal(data(created).document_id,'created-root-a');c.groupAccess[0].defaultFolder='root-b';save();const moved=await call('list_folder_files',{});assert.equal(data(moved).files[0].token,'doc-root-b');
+ const intent=documentCreateIntent(root,'main','group-a');intent.begin('interrupted','root-b');intent.record({document_id:'interrupted-doc'});
+ assert.equal((await call('create_document',{title:'duplicate'})).isError,true);assert.equal((await call('get_pending_document_creation',{})).isError,true);
+ c.groupAccess[0].admins=['member'];save();assert.equal(data(await call('get_pending_document_creation',{})).pending.document_id,'interrupted-doc');
+ assert.equal(data(await call('verify_created_document_privacy',{document:'interrupted-doc'})).verification,'verified');assert.equal(intent.pending(),null);
  c.groupAccess[0].policy.folderDocumentRead=false;save();assert.equal((await call('list_folder_files',{})).isError,true);
 });
