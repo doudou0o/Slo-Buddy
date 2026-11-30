@@ -34,3 +34,12 @@ node scripts/legacy-group-import.mjs apply /absolute/path/to/new-preview.json
 每个已登记旧群可使用 `scripts/prepare-bound-group.mjs` 生成独立的全文件迁移预览。输入提供旧群目录、旧服务目录、群标识、目标应用、目标安装目录和目标配置；工具核对绑定与目标群，将该群文件逐一映射至对应的隔离工作区。`prepareBoundContext` 可在本地配置草案中将该群的 `USER.md`、`MEMORY.md` 指向复制后的新位置；旧日报等相对路径保留。预览包含本地私人路径、群 ID 和文件信息，不能上传仓库。
 
 `applyBoundGroup` 仅供停止源服务、目标服务和其他写入者并核对一致性备份后使用：执行前及逐文件重新检查源服务锁、群绑定和文件哈希，拒绝覆盖目标文件；目录清单变化会中止。锁不存在或对应进程已退出并不能证明其他写入者已停止。文件复制不是跨文件原子事务，中途中断时先核对已复制内容，不要盲目重试；配置草案应待文件复制和验证后单独启用。
+
+```sh
+node scripts/prepare-bound-group.mjs preview /absolute/private/group-input.json /absolute/private/new-plan.json
+node scripts/prepare-bound-group.mjs context /absolute/private/new-plan.json /absolute/private/target-config.json /absolute/private/new-config-draft.json
+# 仅在两端和其他写入者均已停止、备份与预览已核对后：
+node scripts/prepare-bound-group.mjs apply /absolute/private/new-plan.json /absolute/private/target-config.json
+```
+
+`context` 只创建新配置草案，不覆盖正在使用的配置；`apply` 不会启用应用、任务或改写配置。以上文件均可能包含私有群绑定和本机路径，应放在受保护的本地目录。
