@@ -1,7 +1,25 @@
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';
 function entries(config,app,chat){return config.groupAccess?.find(g=>g.app===app&&g.chat===chat)?.localSkillDirectories||[];}
 export function localSkillCatalog(config,app,chat){return entries(config,app,chat).map(directory=>({name:path.basename(directory)}));}
-export function localSkillVersion(config,app,chat){return crypto.createHash('sha256').update(JSON.stringify(entries(config,app,chat))).digest('hex');}
+// Include the readable instructions themselves, so editing a skill during a
+// request invalidates the request just like changing the authorization list.
+export function localSkillVersion(config,app,chat){
+ const dirs=entries(config,app,chat),hash=crypto.createHash('sha256').update(JSON.stringify(dirs));let count=0;
+ for(const base of dirs){
+  const name=path.basename(base),files=['SKILL.md'];
+  const walk=(dir,relative,depth)=>{
+   if(depth>8)throw Error('Skill 参考资料目录过深');
+   for(const item of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+    const rel=relative+'/'+item.name;
+    if(item.isDirectory()&&/^[a-zA-Z0-9_-]+$/.test(item.name))walk(path.join(dir,item.name),rel,depth+1);
+    else if(/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.md$/.test(item.name))files.push(rel);
+   }
+  };
+  const refs=path.join(base,'references');if(fs.existsSync(refs)){if(fs.lstatSync(refs).isSymbolicLink()||!fs.statSync(refs).isDirectory())throw Error('Skill 参考资料目录无效');walk(refs,'references',0);}
+  for(const file of files){if(++count>256)throw Error('Skill 参考资料过多');const value=readGroupLocalSkill(config,app,chat,name,file);hash.update(JSON.stringify([name,file,value.instructions]));}
+ }
+ return hash.digest('hex');
+}
 export function readGroupLocalSkill(config,app,chat,name,relative='SKILL.md'){
  if(typeof name!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(name))throw Error('Skill 名称无效');
  const matches=entries(config,app,chat).filter(dir=>path.basename(dir)===name);if(matches.length!==1)throw Error('当前群未授权此 Skill');

@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
 import {createGroupMemberAgent} from '../src/group-member-agent.mjs';
 const config=()=>{const c=JSON.parse(fs.readFileSync(new URL('../config/buddy.example.json',import.meta.url)));c.groupAccess=[{app:'main',chat:'group',membersMode:'allowlist',admins:[],members:['member'],bots:[],skills:['weather'],background:'group background',preferences:'group preference'}];return c};
 const options=()=>({chatType:'group',chatId:'group',sender:{id:'member',type:'user'},history:[{text:'group history'}],longMemory:'group memory'});
@@ -33,4 +33,10 @@ test('group admin receives updated group settings in the next model step',async(
  const c=config();c.groupAccess[0].admins=['member'];let step=0,secondPrompt;const broker={connect:async()=>{},list:async()=>[{name:'update_group_profile',inputSchema:{}}],call:async()=>({content:[{type:'text',text:JSON.stringify({updated:true,background:'new facts',preferences:'new preference',verification:'verified'})}]}),close:async()=>{}};
  const agent=createGroupMemberAgent({getSettings:()=>c,makeBroker:()=>broker,makeContainer:()=>({run:async({prompt})=>{step++;if(step===1)return {answer:'',tool:'update_group_profile',arguments_json:'{}'};secondPrompt=JSON.parse(prompt);return {answer:'saved',tool:'',arguments_json:'{}'}}})});
  assert.equal(await agent.run('update',options()),'saved');assert.equal(secondPrompt.groupBackground,'new facts');assert.equal(secondPrompt.groupPreferences,'new preference');
+});
+test('editing an authorized skill during a model step prevents its proposed tool call',async t=>{
+ const dir=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'buddy-member-skill-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));fs.writeFileSync(path.join(dir,'SKILL.md'),'original');
+ const c=config();c.groupAccess[0].localSkillDirectories=[dir];let called=false;const broker={connect:async()=>{},list:async()=>[{name:'get_weather',inputSchema:{}}],call:async()=>{called=true},close:async()=>{}};
+ const agent=createGroupMemberAgent({getSettings:()=>c,makeBroker:()=>broker,makeContainer:()=>({run:async()=>{fs.writeFileSync(path.join(dir,'SKILL.md'),'changed');return {answer:'',tool:'get_weather',arguments_json:'{}'}}})});
+ await assert.rejects(agent.run('weather?',options()),/Skill 授权已变化/);assert.equal(called,false);
 });
