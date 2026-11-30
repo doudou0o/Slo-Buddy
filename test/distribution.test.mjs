@@ -10,6 +10,7 @@ test('release guard rejects local configuration, data and embedded credentials',
  for(const file of ['config/buddy.json','.private/memory.json','logs/service.log','artifacts/image.png','STATUS.md','src/auth.json','src/backup.sqlite'])assert.throws(()=>assertPublishable(file,''));
  const secret='FEISHU_APP_SECRET'+'='+'not-a-placeholder';assert.throws(()=>assertPublishable('README.md',secret));assert.throws(()=>assertPublishable('README.md','cli_'+'a'.repeat(16)));assert.throws(()=>assertPublishable('README.md','/Users/'+'someone/private'));
  assert.doesNotThrow(()=>assertPublishable('config/buddy.example.json',fs.readFileSync(path.join(root,'config/buddy.example.json'),'utf8')));assert.doesNotThrow(()=>assertPublishable('examples/feishu.env.example',['FEISHU_APP_ID','FEISHU_APP_SECRET'].map(key=>key+'=').join('\n')+'\n'));
+ assert.doesNotThrow(()=>assertPublishable('.github/workflows/ci.yml','name: CI'));assert.throws(()=>assertPublishable('.github/workflows/other.yml',''));
 });
 test('optional knowledge seed initializes only background knowledge and never overwrites it',t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'slo-knowledge-seed-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
