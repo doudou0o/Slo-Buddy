@@ -6,7 +6,7 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 
 const outputSchema={type:'object',additionalProperties:false,properties:{answer:{type:'string'},tool:{type:'string'},arguments_json:{type:'string'}},required:['answer','tool','arguments_json']};
-function docker(args,{input,signal,timeout=30000,host=''}={}){
+export function docker(args,{input,signal,timeout=30000,host=''}={}){
  return new Promise((resolve,reject)=>{
   let output='',settled=false;const env={...process.env,...(host?{DOCKER_HOST:host}:{})};
   const child=spawn('docker',args,{env,stdio:['pipe','pipe','pipe']});
