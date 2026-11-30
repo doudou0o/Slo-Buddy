@@ -91,3 +91,5 @@ npm run package -- --shared-knowledge artifacts/recipient-knowledge.md
 该文件只作为当前发布包的附加种子写入 `examples/background-knowledge.json`，不从本机 `.private/memory.json` 读取，也不进入 Git。初始化时仅在 `.private/memory.json` 尚不存在时写入，私聊背景为空，不覆盖接收者已有知识。
 
 附带的成员 open_id 只是背景资料，不会自动加入机器人白名单或配对权限。open_id 与应用身份相关，换应用后需重新确认，不能仅凭名字或背景里的 ID 就假定身份已经验证。维护者应只提供已获准分享的资料，不要直接复制自己的完整背景知识。
+
+系统安全存储的密钥不包含在源码包或本地状态备份中。恢复到另一台机器前，须由拥有者在目标机器配置等效凭证并单独验证连接；不要把密钥写入迁移配置或公开仓库。
