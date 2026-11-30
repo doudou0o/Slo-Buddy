@@ -1,4 +1,5 @@
 import {loadCredentials} from './credentials.mjs';
+import {validTimeZone} from './time-zone.mjs';
 import {validateCompanionship} from './companionship-config.mjs';
 import {validateVoice} from './voice-config.mjs';
 import {skillCatalog} from './buddy-skills.mjs';
@@ -10,7 +11,8 @@ export const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'
 export const configFile=path.join(root,'config/buddy.json');
 export function validate(c){
  if(!c||!c.persona||!c.policies||!Array.isArray(c.apps)||!Array.isArray(c.schedules))throw Error('配置结构不完整');
- if(c.schemaVersion!==undefined&&c.schemaVersion!==1)throw Error('配置版本不受支持，请使用匹配版本或先执行升级');
+ if(c.schemaVersion!==undefined&&![1,2].includes(c.schemaVersion))throw Error('配置版本不受支持，请使用匹配版本或先执行升级');
+ if(c.timezone!==undefined&&!validTimeZone(c.timezone))throw Error('默认时区无效');
  if(!Number.isInteger(c.historyLimit)||c.historyLimit<2||c.historyLimit>100)throw Error('上下文条数须为2至100');
  if(!Number.isInteger(c.port)||c.port<1024||c.port>65535)throw Error('端口须为1024至65535');
  if(c.inheritGlobalPersona!==undefined&&typeof c.inheritGlobalPersona!=='boolean')throw Error('基础人设继承开关须为布尔值');
@@ -32,6 +34,7 @@ export function validate(c){
   if(g.contextFiles!==undefined&&(!Array.isArray(g.contextFiles)||g.contextFiles.length>20||g.contextFiles.some(p=>typeof p!=='string'||!path.isAbsolute(p)||p.length>4096||/[\r\n\0]/.test(p))||new Set(g.contextFiles).size!==g.contextFiles.length))throw Error('群上下文文件配置无效');
   if(g.defaultFolder!==undefined&&(typeof g.defaultFolder!=='string'||(g.defaultFolder!==''&&(!/^[A-Za-z0-9_-]{1,200}$/.test(g.defaultFolder)||!((g.policy||c.policies.group).allowedFolders?.includes(g.defaultFolder))))))throw Error('群默认文件夹须在当前群文件夹白名单中');
   if(g.dailyContextEnabled!==undefined&&typeof g.dailyContextEnabled!=='boolean')throw Error('群日报上下文开关无效');
+  if(g.timezone!==undefined&&g.timezone!==''&&!validTimeZone(g.timezone))throw Error('群时区无效');
   if(g.webSearchEnabled!==undefined&&typeof g.webSearchEnabled!=='boolean')throw Error('群网页搜索开关无效');
   if(g.localSkillDirectories!==undefined&&(!Array.isArray(g.localSkillDirectories)||g.localSkillDirectories.length>20||g.localSkillDirectories.some(p=>typeof p!=='string'||!path.isAbsolute(p)||path.normalize(p)!==p||p.length>4096||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(path.basename(p)))||new Set(g.localSkillDirectories.map(p=>path.basename(p))).size!==g.localSkillDirectories.length))throw Error('群本地 Skill 目录无效或名称重复');
   if(g.localSkillScripts!==undefined&&(!Array.isArray(g.localSkillScripts)||g.localSkillScripts.length>20||g.localSkillScripts.some(x=>!x||typeof x.skill!=='string'||!(g.localSkillDirectories||[]).some(p=>path.basename(p)===x.skill)||typeof x.script!=='string'||!/^scripts\/[a-zA-Z0-9_-]+\.py$/.test(x.script))||new Set(g.localSkillScripts.map(x=>JSON.stringify([x.skill,x.script]))).size!==g.localSkillScripts.length))throw Error('群 Skill 脚本授权无效');

@@ -70,7 +70,7 @@ node scripts/state-backup.mjs restore /absolute/path/to/new-backup /absolute/pat
 
 ## 更新与备份
 
-当前配置格式为 `schemaVersion: 1`；无版本字段的历史配置仍按旧行为读取。运行时拒绝无法识别的新版本，避免旧程序悄悄覆盖新配置。要为旧配置生成带版本标记的独立草案，可运行 `node scripts/upgrade-config.mjs /absolute/path/to/current.json /absolute/path/to/new-draft.json`。此转换只增加版本标记，不更改任何原设置，不覆盖原文件或已有草案；检查草案和备份后，再依照停机升级流程自行安装。新版本出现新的迁移步骤时应阅读对应版本说明，不能假定所有版本都能直接套用此转换。
+当前配置格式为 `schemaVersion: 2`；无版本字段和版本 1 的历史配置仍按旧行为读取。运行时拒绝无法识别的新版本，避免旧程序悄悄覆盖新配置。要为旧配置生成带版本标记的独立草案，可运行 `node scripts/upgrade-config.mjs /absolute/path/to/current.json /absolute/path/to/new-draft.json`。此转换增加版本标记，并在旧配置未指定时区时显式保留旧默认时区，不更改原有行为，不覆盖原文件或已有草案；检查草案和备份后，再依照停机升级流程自行安装。新版本出现新的迁移步骤时应阅读对应版本说明，不能假定所有版本都能直接套用此转换。
 
 - 更新前停止服务，备份本机 `config/buddy.json`、`.private/` 和需要保留的文件；备份本身也含敏感数据。
 - 更新源码时保留自己的配置、数据和工作目录，运行 `npm ci`、`npm test` 后再启动。

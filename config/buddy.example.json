@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "name": "EverBuddy",
   "port": 18343,
   "model": "gpt-6-astra",
