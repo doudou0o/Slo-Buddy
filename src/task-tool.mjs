@@ -8,7 +8,13 @@ export async function executeTaskTool({name,args,run,api,record=async()=>{},id})
   verification='unverified';
   try{
    if(name==='create_document'&&result.privacy==='closed'){const doc=await api.readDocument(result.document_id);if(doc.document_id===result.document_id)verification='verified';}
-   if(name==='append_document'){const doc=await api.readDocument(args.document);if(doc.content.includes(args.text))verification='verified';}
+   if(name==='append_document'){
+    const doc=await api.readDocument(args.document),lines=typeof args.text==='string'?args.text.split('\n'):[],ids=result.block_ids;
+    if(lines.length&&Array.isArray(ids)&&ids.length===lines.length&&new Set(ids).size===ids.length&&ids.every(id=>typeof id==='string'&&/^[A-Za-z0-9_-]+$/.test(id))){
+     let matches=true;for(let i=0;i<ids.length;i++){const response=await api.request('/docx/v1/documents/'+encodeURIComponent(doc.document_id)+'/blocks/'+encodeURIComponent(ids[i])),block=response?.block;const elements=block?.text?.elements;if(block?.block_id!==ids[i]||block?.parent_id!==doc.document_id||block?.block_type!==2||!Array.isArray(elements)||elements.some(e=>typeof e?.text_run?.content!=='string')||elements.map(e=>e.text_run.content).join('')!==(lines[i]||' ')){matches=false;break;}}
+     if(matches)verification='verified';
+    }
+   }
    if(name==='send_attachment'){const d=await api.request('/im/v1/messages/'+encodeURIComponent(result.message_id));if(d.items?.some(m=>m.message_id===result.message_id&&!m.deleted))verification='verified';}
   }catch{/* Preserve the successful write receipt; do not repeat the action. */}
  }
