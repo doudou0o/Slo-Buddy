@@ -22,6 +22,19 @@ node scripts/migrate-july-artifacts.mjs verify /absolute/path/to/new-artifact-st
 
 工具保留 `artifacts/` 下文件的相对路径、逐文件 SHA-256 和大小，拒绝软链接、硬链接、特殊文件、超过 64 MiB 的单文件及正在运行的源服务；目标必须是独立新目录，失败后的不完整目录不能用于恢复。它不跟随链接，也不自动合并到运行中的安装。源数据、状态数据库和附件需来自同一经过核验的一致性备份；服务锁和逐文件核验不能证明其他写入者已停止或多个来源处于同一时刻。暂存数据含私密附件，不要提交或公开。
 
+新版本收到的附件按应用和会话分别存储。旧版只按会话存储的附件不会自动共享给多个应用；管理员可用已核验的目标应用状态为每个旧会话指定唯一归属，再生成独立暂存：
+
+```json
+{"source":"/absolute/private/artifact-stage","targetConfigPath":"/absolute/private/config.json","targetStatePaths":{"main":"/absolute/private/main-state.json"},"mappings":[{"app":"main","chat":"已核验的会话 ID"}]}
+```
+
+```sh
+node scripts/prepare-incoming-artifacts.mjs prepare /absolute/private/mapping.json /absolute/private/new-incoming-stage
+node scripts/prepare-incoming-artifacts.mjs verify /absolute/private/new-incoming-stage
+```
+
+目标应用和会话必须存在于已迁移的状态中；同一旧目录不能映射到多个目标。未指定归属的附件保留在原附件暂存中，并在结果里统计，不能直接视为已迁移。生成文件不覆盖或启用现网，安装前需核对归属并与一致性备份及其余迁移内容一同验收。
+
 迁移前可只读统计旧恢复队列的状态数量，不显示任务内容或身份，也不会启动或重新安排任务：
 
 ```bash

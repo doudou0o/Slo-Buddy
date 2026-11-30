@@ -1,4 +1,5 @@
 import {messageDelivery} from './message-delivery.mjs';
+import {incomingScope} from './incoming-scope.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -19,7 +20,7 @@ export function outputFile(root, name) {
   return file;
 }
 export class Feishu {
-  constructor({ appId, appSecret, root, fetchImpl = fetch }) { Object.assign(this, { appId, appSecret, root, fetchImpl }); }
+  constructor({ appId, appSecret, root, scopeApp = 'main', fetchImpl = fetch }) { Object.assign(this, { appId, appSecret, root, scopeApp, fetchImpl }); }
   async token() {
     if (this.expires > Date.now()) return this.accessToken;
     const response = await this.fetchImpl('https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal', {
@@ -109,7 +110,7 @@ export class Feishu {
     if (!key) throw new Error('消息缺少附件标识');
     const data = await this.request(`/im/v1/messages/${encodeURIComponent(message.message_id)}/resources/${encodeURIComponent(key)}?type=${image ? 'image' : 'file'}`, { binary: true });
     signal?.throwIfAborted();
-    const dir = path.join(this.root, 'artifacts', 'incoming', crypto.createHash('sha256').update(message.chat_id).digest('hex').slice(0, 16));
+    const dir = incomingScope(this.root,this.scopeApp,message.chat_id);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const name = path.basename(body.file_name || 'image.png').replace(/[^\p{L}\p{N}._-]/gu, '_').slice(-100);
     const file = path.join(dir, `${crypto.randomUUID()}-${name}`);

@@ -21,7 +21,7 @@ import {deliverImage} from './image-delivery.mjs';
 import {generateImage} from './image-worker.mjs';
 import {loadConfig,credentials,root} from './config.mjs';import {documentId as documentIdForFolder} from './feishu.mjs';
 import {policyFor,checkDocument,checkFolder,readLocalText,canWriteLocal,writeLocalText} from './policy.mjs';import {Feishu} from './feishu.mjs';
-const config=loadConfig();const app=config.apps.find(a=>a.id===process.env.BUDDY_APP);if(!app)throw Error('未知应用');const creds=credentials(app);const scheduled=process.env.BUDDY_SCHEDULED==='true';let policy={...policyFor(config,process.env.BUDDY_CHAT_TYPE,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID}),...(scheduled?{documentWrite:false,localFileWrite:false,imageGeneration:false}:{})};const api=new Feishu({root,appId:creds.FEISHU_APP_ID,appSecret:creds.FEISHU_APP_SECRET});
+const config=loadConfig();const app=config.apps.find(a=>a.id===process.env.BUDDY_APP);if(!app)throw Error('未知应用');const creds=credentials(app);const scheduled=process.env.BUDDY_SCHEDULED==='true';let policy={...policyFor(config,process.env.BUDDY_CHAT_TYPE,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID}),...(scheduled?{documentWrite:false,localFileWrite:false,imageGeneration:false}:{})};const api=new Feishu({root,appId:creds.FEISHU_APP_ID,appSecret:creds.FEISHU_APP_SECRET,scopeApp:app.id});
 const workspace=policy.localFiles?workspaceForContext(root,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID,chatType:process.env.BUDDY_CHAT_TYPE}):null;
 const server=new McpServer({name:'slo-buddy-tools',version:'1.0.0'});
 const initialLocalSkillVersion=localSkillVersion(config,app.id,process.env.BUDDY_CHAT_ID);

@@ -1,4 +1,5 @@
 import {localSkillCatalog,localSkillVersion} from './group-local-skills.mjs';
+import {incomingScope} from './incoming-scope.mjs';
 import {readGroupContextFiles} from './group-context-files.mjs';
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
@@ -10,9 +11,9 @@ import {authorizeTool} from './tool-authorization.mjs';
 import {requestExecutionRules} from './request-plan.mjs';
 import {createGroupContainer} from './group-container.mjs';
 
-function imageBytes(appRoot,chatId,images){
+function imageBytes(appRoot,appId,chatId,images){
  if(!images?.length)return [];
- const directory=path.join(appRoot,'artifacts/incoming',crypto.createHash('sha256').update(chatId).digest('hex').slice(0,16));
+ const directory=incomingScope(appRoot,appId,chatId);
  const base=fs.realpathSync(directory)+path.sep;
  return images.slice(0,10).map(file=>{
   const resolved=fs.realpathSync(file);if(!resolved.startsWith(base)||fs.lstatSync(file).isSymbolicLink())throw Error('群图片不属于当前群');
@@ -34,7 +35,7 @@ export function createGroupMemberAgent({appId='main',brokerToken='',getSettings=
   const sandbox=settings.groupSandbox||{};
   const container=makeContainer?makeContainer(sandbox):createGroupContainer({image:sandbox.image||'everbuddy-member:dev',host:sandbox.dockerHost||''});
   const broker=makeBroker?makeBroker({appId,brokerToken,options,settings}):createBroker({appId,brokerToken,options,settings});
-  const images=imageBytes(appRoot,chatId,options.images);
+  const images=imageBytes(appRoot,appId,chatId,options.images);
   try{
    await broker.connect();
    const tools=(await broker.list()).filter(tool=>{

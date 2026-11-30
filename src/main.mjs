@@ -52,7 +52,7 @@ const banter=new CompanionBanter({store:companionshipStore,getConfig:loadConfig,
 try{const old=JSON.parse(fs.readFileSync(path.join(privateDir,'proactive-chat.json'),'utf8'));for(const j of loadConfig().schedules.filter(j=>j.type==='proactive'))if(old[j.id]?.sentAt)companionshipStore.importContact({app:j.app,chat:j.chatId},old[j.id].sentAt,'legacy:'+j.id+':'+old[j.id].sentAt);}catch(e){if(e.code!=='ENOENT')log('companionship_failed',{error:'旧冒泡联系记录加载失败：'+e.message});}
 async function connect(a){
  if(apps.has(a.id))return;
- const creds=credentials(a);const api=new Feishu({root,appId:creds.FEISHU_APP_ID,appSecret:creds.FEISHU_APP_SECRET});const client=new lark.Client({appId:creds.FEISHU_APP_ID,appSecret:creds.FEISHU_APP_SECRET,loggerLevel:lark.LoggerLevel.error});
+ const creds=credentials(a);const api=new Feishu({root,appId:creds.FEISHU_APP_ID,appSecret:creds.FEISHU_APP_SECRET,scopeApp:a.id});const client=new lark.Client({appId:creds.FEISHU_APP_ID,appSecret:creds.FEISHU_APP_SECRET,loggerLevel:lark.LoggerLevel.error});
  const identity=await client.request({url:'/open-apis/bot/v3/info',method:'GET'});if(identity.code!==0||!identity.bot?.open_id)throw Error('应用身份验证失败：'+a.id);
  const store=new Store(path.join(privateDir,a.id));const agent=createAgent(a.id,brokerToken);const memberAgent=createGroupMemberAgent({appId:a.id,brokerToken});
  if(!Object.keys(store.data.chats||{}).length&&store.data.users.length){
