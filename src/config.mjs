@@ -1,3 +1,4 @@
+import {loadCredentials} from './credentials.mjs';
 import {validateCompanionship} from './companionship-config.mjs';
 import {validateVoice} from './voice-config.mjs';
 import {skillCatalog} from './buddy-skills.mjs';
@@ -18,7 +19,7 @@ export function validate(c){
  if(c.browser?.channel!==undefined&&!['chromium','chrome'].includes(c.browser.channel))throw Error('浏览器类型须为chromium或chrome');
  if(c.browser?.allowedGroups!==undefined&&(!Array.isArray(c.browser.allowedGroups)||c.browser.allowedGroups.some(id=>typeof id!=='string'||!/^oc_[a-zA-Z0-9]+$/.test(id))))throw Error('浏览器群白名单须为chat_id数组');
  if(c.browser!==undefined&&(!c.browser||typeof c.browser.enabled!=='boolean'))throw Error('浏览器开关须为布尔值');
- const ids=new Set();for(const a of c.apps){if(!/^[a-zA-Z0-9_-]+$/.test(a.id)||ids.has(a.id))throw Error('应用ID须唯一且仅含字母数字下划线');ids.add(a.id);if(!a.credentials?.startsWith('.private/apps/')||a.credentials.includes('..'))throw Error('凭证文件必须位于.private/apps');}
+ const ids=new Set();for(const a of c.apps){if(!/^[a-zA-Z0-9_-]+$/.test(a.id)||ids.has(a.id))throw Error('应用ID须唯一且仅含字母数字下划线');ids.add(a.id);if(a.credentialSource==='keychain'){if(!/^cli_[A-Za-z0-9]+$/.test(a.appId||'')||!a.keychain||['service','account'].some(k=>typeof a.keychain[k]!=='string'||!a.keychain[k].trim()||a.keychain[k].startsWith('-')||a.keychain[k].length>200||/[\r\n\0]/.test(a.keychain[k])))throw Error('系统凭证配置无效');}else if(a.credentialSource!==undefined&&a.credentialSource!=='file')throw Error('凭证来源无效');else if(!a.credentials?.startsWith('.private/apps/')||a.credentials.includes('..'))throw Error('凭证文件配置无效');}
  for(const kind of ['private','group']){const p=c.policies[kind];if(p&&p.localFileWrite!==undefined&&typeof p.localFileWrite!=='boolean')throw Error('本地写入开关须为布尔值');if(p&&p.localFileWrite&&!p.localFiles)throw Error('本地写入须同时开启本地文件访问');if(p&&p.allowCreateDocuments!==undefined&&typeof p.allowCreateDocuments!=='boolean')throw Error('创建独立文档开关须为布尔值');if(p&&['folderDocumentRead','folderDocumentWrite'].some(k=>p[k]!==undefined&&typeof p[k]!=='boolean'))throw Error('文件夹文档权限无效');if(p&&p.imageGeneration!==undefined&&typeof p.imageGeneration!=='boolean')throw Error('画图开关须为布尔值');if(p)for(const key of ['localFiles','documentRead','documentWrite','allowAllDocuments'])if(typeof p[key]!=='boolean')throw Error('权限开关须为布尔值');if(!p||!Array.isArray(p.allowedDocuments)||!Array.isArray(p.allowedFolders))throw Error('资源白名单格式不正确');}
  if(c.policies.group.allowAllDocuments)throw Error('群聊飞书资源须使用白名单');
  if(c.groupSandbox!==undefined){const b=c.groupSandbox;if(!b||!['container','restricted'].includes(b.mode)||typeof b.image!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,199}$/.test(b.image)||typeof b.dockerHost!=='string'||b.dockerHost.length>500||/[\r\n\0]/.test(b.dockerHost))throw Error('群隔离运行配置无效');}
@@ -43,4 +44,4 @@ export function validate(c){
 }
 export function loadConfig(){return validate(JSON.parse(fs.readFileSync(configFile,'utf8')));}
 export function saveConfig(c){validate(c);fs.writeFileSync(configFile+'.tmp',JSON.stringify(c,null,2)+'\n');fs.renameSync(configFile+'.tmp',configFile);}
-export function credentials(a){const text=fs.readFileSync(path.join(root,a.credentials),'utf8');const values={};for(const line of text.split('\n')){const m=line.match(/^([A-Z_]+)=(.*)$/);if(m)values[m[1]]=m[2].trim().replace(/^['"]|['"]$/g,'');}if(!values.FEISHU_APP_ID||!values.FEISHU_APP_SECRET)throw Error('应用 '+a.id+' 缺少凭证');return values;}
+export function credentials(a,dependencies={}){return loadCredentials(a,{root,...dependencies});}
