@@ -22,6 +22,7 @@ test('paired owner can cancel a pending review from the verified private convers
  const {bot,store,sent}=fixture(t,async()=>{throw Error('must not run model')});store.data.users=['owner'];bot.appId='main';let cancelled;bot.groupReviews={cancel:(ctx,id)=>{cancelled={ctx,id}}};
  const id='A'.repeat(16);bot.accept(event('取消审核 '+id));await drain(bot);assert.equal(cancelled.id,id);assert.equal(cancelled.ctx.scope.chat,'chat');assert.match(JSON.stringify(sent),/已取消/);
 });
+test('paired owner can acknowledge an uncertain review without running the agent',async t=>{const {bot,store,sent}=fixture(t,async()=>{throw Error('must not run model')});store.data.users=['owner'];bot.appId='main';let idSeen;bot.groupReviews={acknowledgeUncertain:(ctx,id)=>{idSeen=id}};const id='B'.repeat(16);bot.accept(event('已核对 '+id));await drain(bot);assert.equal(idSeen,id);assert.match(JSON.stringify(sent),/不会自动重发/);});
 
 test('only owner mentions of this bot run in a group, group context stays separate', async t => {
   const calls = [];
