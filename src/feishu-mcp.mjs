@@ -40,7 +40,7 @@ function tool(name,description,inputSchema,fn,readOnly=false){
  const effect=planning&&!readOnly&&!['send_interactive_card','report_progress'].includes(name);
  server.registerTool(name,{description,inputSchema:{...inputSchema,...(effect?{task_step_id:z.string().min(1).max(40).describe('set_task_plan中对应动作的ID')}:{})},annotations:{readOnlyHint:readOnly,destructiveHint:!readOnly}},async args=>{try{
   refreshToolAuthorization(name,args);const {task_step_id,...input}=args;if(effect)requestPlan.guard(name,task_step_id);
-  const result=await executeTaskTool({name,args:input,run:fn,api,record:event=>requestPlan.observe(event,task_step_id),id:crypto.randomUUID()});return {content:[{type:'text',text:JSON.stringify(result)}]};
+  const result=await executeTaskTool({name,args:input,run:fn,api,deliveryScope:{chatId:process.env.BUDDY_CHAT_ID,threadId:process.env.BUDDY_TOPIC_ID||'',senderApp:creds.FEISHU_APP_ID},record:event=>requestPlan.observe(event,task_step_id),id:crypto.randomUUID()});return {content:[{type:'text',text:JSON.stringify(result)}]};
  }catch(e){return {isError:true,content:[{type:'text',text:e.message.replaceAll(creds.FEISHU_APP_SECRET,'[REDACTED]')}]};}});
 }
 if(planning){

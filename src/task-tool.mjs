@@ -1,5 +1,6 @@
+import {verifiedMessageReceipt} from './message-delivery.mjs';
 // Verification failure must never turn a successful write into a retryable write failure.
-export async function executeTaskTool({name,args,run,api,record=async()=>{},id}){
+export async function executeTaskTool({name,args,run,api,record=async()=>{},id,deliveryScope}){
  await record({id,name,status:'started'});
  let result;
  try{result=await run(args);}catch(error){try{await record({id,name,status:'failed'});}catch{}throw error;}
@@ -15,7 +16,7 @@ export async function executeTaskTool({name,args,run,api,record=async()=>{},id})
      if(matches)verification='verified';
     }
    }
-   if(name==='send_attachment'){const d=await api.request('/im/v1/messages/'+encodeURIComponent(result.message_id));if(d.items?.some(m=>m.message_id===result.message_id&&!m.deleted))verification='verified';}
+   if(name==='send_attachment'&&deliveryScope?.chatId&&deliveryScope?.senderApp&&result.message_id){const image=args.as_image===true,key=image?result.image_key:result.file_key;if(typeof key==='string'&&key){const d=await api.request('/im/v1/messages/'+encodeURIComponent(result.message_id));if(verifiedMessageReceipt(d,{messageId:result.message_id,chatId:deliveryScope.chatId,threadId:deliveryScope.threadId||'',senderApp:deliveryScope.senderApp,msgType:image?'image':'file',...(image?{imageKey:key}:{fileKey:key})}))verification='verified';}}
   }catch{/* Preserve the successful write receipt; do not repeat the action. */}
  }
  // After a successful side effect, returning its receipt takes priority over telemetry availability.

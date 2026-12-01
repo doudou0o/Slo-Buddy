@@ -177,6 +177,6 @@ export class Feishu {
     const content = image ? { image_key: upload.image_key } : { file_key: upload.file_key };
     const request=messageDelivery(chatId,image?'image':'file',content,{...messageOptions,uuid:crypto.randomUUID()});
     const sent=await this.request(request.route,request.options);
-    return { sent: true, message_id: sent.message_id, ...(image?{image_key:upload.image_key}:{}) };
+    return { sent: true, message_id: sent.message_id, ...(image?{image_key:upload.image_key}:{file_key:upload.file_key}) };
   }
 }
