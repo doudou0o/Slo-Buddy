@@ -9,7 +9,8 @@ export function authorizeTool(config,context,name,args={}){
  if(chatType==='group'&&!scheduled&&!role)throw Error('当前群成员授权已撤销');
  if(['list_group_local_skills','read_group_local_skill','list_group_skill_scripts','run_group_skill_script'].includes(name)&&(chatType!=='group'||scheduled))throw Error('仅当前群可读取已授权 Skill');
  if(['get_group_profile','update_group_profile'].includes(name)&&(chatType!=='group'||scheduled))throw Error('仅当前群可管理群配置');
- if(['prepare_group_review','prepare_owner_source_review','prepare_group_image_review','prepare_group_schedule_review'].includes(name)&&(chatType!=='group'||scheduled||senderType!=='user'||!owner||role!=='owner'))throw Error('仅本群所有者可以请求私聊审核');
+ if(['prepare_group_review','prepare_owner_source_review','prepare_group_image_review','prepare_group_schedule_review','prepare_group_image_schedule_review'].includes(name)&&(chatType!=='group'||scheduled||senderType!=='user'||!owner||role!=='owner'))throw Error('仅本群所有者可以请求私聊审核');
+ if(name==='prepare_group_image_schedule_review'){authorizeTool(config,context,'generate_and_send_image');authorizeTool(config,context,'create_scheduled_task');}
  if(name==='prepare_group_image_review')authorizeTool(config,context,'generate_and_send_image');
  if(name==='prepare_group_schedule_review')authorizeTool(config,context,'create_scheduled_task');
  if(['list_owner_groups','list_pending_group_reviews','list_group_task_status','prepare_private_group_review'].includes(name)&&(chatType!=='p2p'||scheduled||senderType!=='user'||!owner))throw Error('仅本人私聊可准备群消息');
