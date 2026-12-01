@@ -98,7 +98,7 @@ button{border:1px solid var(--line);background:var(--raised);color:var(--ink);bo
  <div class="field"><label for="privateRuntimeDirectory">本机工作目录（绝对路径；留空使用用户主目录）</label><input id="privateRuntimeDirectory" autocomplete="off" placeholder="填写本机项目目录的绝对路径"></div>
  <div class="field"><label for="privateContextFiles">本人私聊上下文文件（绝对路径，每行一个）</label><textarea id="privateContextFiles" placeholder="例如：个人身份或记忆文件的绝对路径"></textarea><p class="hint">仅本人私聊本机模式读取；文件会作为每次请求的背景。请勿添加凭证。</p></div>
  <div class="field"><label for="privateRuntimeCodexPath">Codex 程序路径（绝对路径；留空从系统 PATH 查找）</label><input id="privateRuntimeCodexPath" autocomplete="off" placeholder="后台服务找不到 Codex 时填写"></div>
- <label class="toggle-row"><input type="checkbox" id="privateRestoreDaily">新会话或跨天时恢复本人当天私聊历史</label><p class="hint">启用后读取当天飞书私聊记录作为背景；无法完整读取时会暂停当前回复。群聊和其他人的私聊不使用此功能。</p>
+ <label class="toggle-row"><input type="checkbox" id="privateRestoreDaily">新会话或跨天时恢复本人当天私聊历史</label><p class="hint">启用后读取当天飞书私聊记录作为背景，包括使用 /new 重建会话时；无法完整读取时会暂停当前回复。群聊和其他人的私聊不使用此功能。</p>
  <p class="hint">本机模式仅用于已配对的本人私聊，使用系统路径中的 Codex 及本机权限、工具和 skills。该进程需能访问本机配置；如本机需要交互审批，飞书中的任务可能无法继续。群聊、摘要和定时任务仍使用受限模式。旧安装默认保持原有受限模式。</p>
  <p class="hint">下方本地文件与飞书开关约束内置工具；每个群使用独立的工作目录。本机模式还可以使用本机 Codex 本身已有的能力，请按信任范围配置。</p></div>
  <div id="policyFields" class="permission-grid"></div>
