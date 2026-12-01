@@ -23,6 +23,8 @@ node scripts/legacy-group-import.mjs preview /absolute/path/to/import-config.jso
 
 原服务可能在策略表之外另行赋予某些能力。可用 `extraSkills` 为选定群显式列出需要的 EverBuddy 内置 skill，例如 `{"example":["reminders"]}`；这不是旧技能的自动等价映射，也不会自动开启文件、文档、文件夹或图片资源权限。选定群之外的键、未知 skill 和重复项会被拒绝。需要逐群比较角色和动作：例如旧服务的群成员周期提醒不等同当前 EverBuddy 仅让所有者创建通用周期任务。
 
+如管理员已经核对某群的真实飞书权限，可在 `resourceMappings` 中单独指定该群的 `defaultFolder` 和明确需要的 `documentRead`、`folderDocumentRead`、`documentWrite`、`folderDocumentWrite`、`allowCreateDocuments`、`imageGeneration` 布尔值；默认均关闭。目录只加入该群自己的文件夹白名单，不启用所有文档访问；读写子文档分别要求对应的文档与文件夹开关。此输入仅生成离线草案，不检查飞书上的实际访问权或链接分享状态；需要另行使用正确 bot 身份实时核验，且不会给其他群授权。
+
 群记忆选项只为指定群配置原工作区的 `MEMORY.md` 路径，文件仍保留在原目录，运行时读取；这不是数据复制或独立备份。资源权限初始明确关闭（本地文件、文档、文件夹及图片生成），需要依据每群现有授权单独设置。允许的机器人仍需符合全局白名单。公开搜索需逐群设置。历史、提醒、周期任务、其他群文件和完整所有者审核流程不由本工具迁移；如需保留原功能，完成这些部分后再切换。
 
 预览完成并确认映射、权限与备份后，停止目标服务及其他配置写入者：
