@@ -19,6 +19,14 @@ function copyFile(src,dest,mode){
 function assertStopped(lock){if(!lock||!fs.existsSync(lock))return;const pid=Number(fs.readFileSync(lock,'utf8').trim());if(!Number.isInteger(pid)||pid<2)throw Error('运行锁无效');try{process.kill(pid,0)}catch(e){if(e.code==='ESRCH')return;throw Error('无法确认服务停止')}throw Error('服务仍在运行')}
 function walk(base,rel,visit){const p=rel?path.join(base,rel):base;const s=fs.lstatSync(p);if(rel)visit(rel,p,s);if(s.isDirectory()&&!s.isSymbolicLink())for(const x of fs.readdirSync(p).sort())walk(base,rel?rel+'/'+x:x,visit)}
 function readManifest(base){const p=path.join(base,manifestFile),s=fs.lstatSync(p);if(!s.isFile()||s.nlink!==1||s.size>20*1024*1024)throw Error('备份清单无效');return JSON.parse(fs.readFileSync(p,'utf8'))}
+// A second full read catches many changes after individual files were copied.
+// It is still not an atomic snapshot or proof that every writer was stopped.
+export function verifySourceState({roots,manifest,serviceLock}){
+ const sources=Object.entries(roots||{}).map(([id,p])=>({id,base:fs.realpathSync(p)})),expected=new Map(),seen=new Set();for(const [kind,items] of [['file',manifest.files],['directory',manifest.directories],['link',manifest.links],['unresolved',manifest.unresolvedLinks||[]]])for(const item of items)expected.set(item.root+'/'+item.path,{kind,item});
+ const lock=serviceLock&&fs.existsSync(serviceLock)?fs.realpathSync(serviceLock):serviceLock&&path.resolve(serviceLock);
+ for(const source of sources){const ignore=manifest.excluded?.[source.id]||[];function scan(rel){if(rel&&ignore.some(x=>rel===x||rel.startsWith(x+'/')))return;const p=rel?path.join(source.base,rel):source.base;if(lock&&p===lock)return;const st=fs.lstatSync(p);if(rel){const key=source.id+'/'+rel,prior=expected.get(key);if(!prior||seen.has(key))throw Error('备份后来源清单发生变化');seen.add(key);if(st.isSymbolicLink()){const kind=prior.kind;if(kind!=='link'&&kind!=='unresolved')throw Error('备份后来源类型发生变化');if(kind==='unresolved'){let resolved;try{resolved=fs.realpathSync(p)}catch(e){if(e.code!=='ENOENT')throw e}if(resolved||fs.readlinkSync(p)!==prior.item.target)throw Error('备份后来源链接发生变化');}else{const resolved=fs.realpathSync(p),target=sources.find(x=>inside(x.base,resolved)),targetPath=target&&path.relative(target.base,resolved).split(path.sep).join('/');if(!target||target.id!==prior.item.targetRoot||targetPath!==prior.item.targetPath)throw Error('备份后来源链接发生变化');}const after=fs.lstatSync(p);if(!after.isSymbolicLink()||after.ino!==st.ino||after.mtimeMs!==st.mtimeMs||after.ctimeMs!==st.ctimeMs)throw Error('备份后来源链接发生变化');return;}if(st.isDirectory()){if(prior.kind!=='directory')throw Error('备份后来源类型发生变化');}else if(st.isFile()){if(prior.kind!=='file')throw Error('备份后来源类型发生变化');const got=copyFile(p);if(got.size!==prior.item.size||got.sha256!==prior.item.sha256||got.mode!==prior.item.mode)throw Error('备份后来源文件发生变化');return;}else throw Error('备份后来源类型发生变化');}for(const name of fs.readdirSync(p).sort())scan(rel?rel+'/'+name:name);}scan('');}
+ if(seen.size!==expected.size)throw Error('备份后来源清单发生变化');return {verified:true,files:manifest.files.length};
+}
 export function backupRoots({roots,destination,excluded={},serviceLock,quiesced=false,quarantineDanglingLinks=false}){
  if(!quiesced)throw Error('必须先排空所有写入者并明确确认静止状态');
  const entries=Object.entries(roots||{});if(!entries.length||entries.some(([id])=>!idOK(id)))throw Error('来源名称无效');
@@ -43,6 +51,7 @@ export function backupRoots({roots,destination,excluded={},serviceLock,quiesced=
  }
  assertStopped(serviceLock);if(!files.length)throw Error('备份没有文件');
  const manifest={format:'everbuddy-multi-root-v1',createdAt:new Date().toISOString(),consistency:'operator-quiesced',roots:sources.map(x=>x.id),excluded,files,links,directories,...(unresolvedLinks.length?{unresolvedLinks}:{})};
+ verifySourceState({roots,manifest,serviceLock});assertStopped(serviceLock);
  fs.writeFileSync(path.join(dest,manifestFile),JSON.stringify(manifest,null,2)+'\n',{flag:'wx',mode:0o600});return {files:files.length,links:links.length,directories:directories.length,...(unresolvedLinks.length?{quarantinedLinks:unresolvedLinks.length}:{})};
 }
 export function verifyRoots(backup){
