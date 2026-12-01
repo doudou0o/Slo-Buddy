@@ -57,3 +57,14 @@ node scripts/inspect-legacy-recovery.mjs /absolute/path/to/backup/.private/main/
 新的飞书额度队列每 30 分钟检查，最多五小时或十次；仅额度失败且未观察到工具操作的请求自动重试，并在执行前重查原会话权限。`/stop` 和 `/new` 取消当前会话等待中的任务。隔离成员执行若回报额度错误，因无法证明工具状态，保守转人工核查。系统重启期间执行的任务不重放；旧版未标记队列项也先隔离，不会因为升级而自动执行。运行时发通知仍受原会话授权约束，真实飞书端到端验证与任务审核入口尚待完成。
 
 本人私聊可查询恢复队列、检查待核对项，并明确请求继续额度中断的 Codex 桌面或本人飞书任务。桌面恢复会重新读取最后一轮和原权限，仅支持能够验证为原 full-access / never 的会话；定时触发、权限不明、可能已执行操作或状态不明时转为核查。恢复使用已配置的本地 Codex CLI，未配置则从 PATH 解析 codex；不兼容的版本或状态库会拒绝恢复。扫描、登记或执行一轮不代表原任务目标已完成；实际本机 CLI、飞书交互与生产切换仍须端到端验收。
+
+## 旧群图片回执草案
+
+如旧安装保存了群图片发送接口回执，可先在完成停写和独立恢复验证的备份上，准备受保护的本地 JSON，字段为 `receiptsPath`、`targetStatePath`（均为绝对路径）、`app` 和明确选定的 `groups`（仅已迁移群 ID）：
+
+```sh
+node scripts/legacy-image-receipts.mjs preview /absolute/private/input.json /absolute/private/image-receipts-stage.json
+node scripts/legacy-image-receipts.mjs merge /absolute/private/image-receipts-stage.json /absolute/private/input.json /absolute/private/new-state.json
+```
+
+两步均只生成新文件，不修改来源、不覆盖目标、不启动任务或发送消息；来源和目标变化会要求重新预览。只为选定的群生成记录，其他群内容不会进入草案。每条保留原请求消息 ID、接口回执消息 ID 和最多 240 字请求摘要；完整旧回执仍应作为私有备份保存。接口回执只能说明旧系统记录过发送，默认记为 `not_checked` 和待核查，不能认定实际送达或图片内容一致；应由本人逐项检查飞书原消息。任何结果不明的记录都不得重发。已导入的回执不会再次导入；若目标群记录超过容量，需先单独归档核对，不会自动丢弃。确认完整状态、隐私权限、单消费者和回退方案后，才由操作者在服务停止时使用独立草案。运行中的来源只适合只读盘点，不能当成一致性备份。
