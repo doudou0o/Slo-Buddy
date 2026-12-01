@@ -149,6 +149,10 @@ export class Bot {
     this.store.data.chats ??= {}; this.store.data.chats[m.chat_id] = { type: m.chat_type };
     if(m.thread_id){this.store.data.topics??={};this.store.data.topics[m.thread_id]={chatId:m.chat_id,rootMessageId:m.root_id||m.message_id};}
     this.store.save();
+    if(owner&&m.chat_type==='p2p'&&!quotaRetry&&!quotaReviewApproved&&m.message_type==='text'&&/^(?:发|发吧|发送|发出去|可以发|同意发送)[。！!\s]*$/.test(text)&&this.groupReviews){
+      const ctx={scope:{app:this.appId,type:'private',chat:m.chat_id},owner:true,senderType:'user',senderId:user,originalText:text};
+      if(this.groupReviews.list(ctx).length){try{await this.groupReviews.approveNatural(ctx);await reply('已按确认发送到原群。');}catch(error){await reply(error.message);}return;}
+    }
     const approval=owner&&m.chat_type==='p2p'&&text.match(/^确认(?:发送|创建|执行) ([A-F0-9]{16})$/);
     if(approval&&this.groupReviews){try{const result=await this.groupReviews.approve({scope:{app:this.appId,type:'private',chat:m.chat_id},owner:true,senderType:'user',senderId:user,originalText:text},approval[1]);await reply(result?.imageSent&&result?.scheduled?('已按确认发送图片并创建定时任务。'+(result.nextAt?' 下次执行：'+result.nextAt:'')):result?.scheduled?('已按确认创建定时任务。'+(result.nextAt?' 下次执行：'+result.nextAt:'')):'已按确认发送到原群。');}catch(error){await reply(error.message);}return;}
     const cancelReview=owner&&m.chat_type==='p2p'&&text.match(/^取消审核 ([A-F0-9]{16})$/);
