@@ -4,6 +4,6 @@ export function messageDelivery(chatId,msgType,content,{replyToMessageId='',uuid
  return {route:reply?'/im/v1/messages/'+encodeURIComponent(replyToMessageId)+'/reply':'/im/v1/messages?receive_id_type=chat_id',options:{method:'POST',body:{...(reply?{reply_in_thread:true}:{receive_id:chatId}),msg_type:msgType,content:JSON.stringify(content),...(uuid?{uuid}:{})}}};
 }
 export function conversationKey(message,user){return message.chat_type==='group'?['group',...(message.thread_id?[message.thread_id]:[]),message.chat_id].join(':'):user+':'+message.chat_id;}
-export function verifiedMessageReceipt(response,{messageId,chatId,threadId='',msgType=''}={}){
- return Boolean(messageId&&chatId&&response?.items?.some(m=>m.message_id===messageId&&m.chat_id===chatId&&!m.deleted&&(!threadId||m.thread_id===threadId)&&(!msgType||m.msg_type===msgType)));
+export function verifiedMessageReceipt(response,{messageId,chatId,threadId='',msgType='',imageKey=''}={}){
+ return Boolean(messageId&&chatId&&response?.items?.some(m=>{if(m.message_id!==messageId||m.chat_id!==chatId||m.deleted||(threadId&&m.thread_id!==threadId)||(msgType&&m.msg_type!==msgType))return false;if(!imageKey)return true;try{const content=typeof m.body?.content==='string'?JSON.parse(m.body.content):m.body?.content;return content?.image_key===imageKey}catch{return false}}));
 }
