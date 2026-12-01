@@ -226,7 +226,7 @@ export class Bot {
       checkDeliveryAccess();
       inferenceStarted=true;
       const result = await this.agent.run(prepared.text, {
-        originalText:text,
+        originalText:text,memoryQuery:historyText,
         taskContext:(this.store.data.taskRecords[key]||[]).filter(r=>r.id!==job.id).slice(-3).map(formatTask),
         sender: senderInfo, chatType: m.chat_type, history: history.slice(-this.historyLimit()),
         messageId:m.message_id,chatId: m.chat_id, topicId:m.thread_id||'',replyToMessageId:m.thread_id?m.message_id:'', images: prepared.images,
@@ -265,7 +265,7 @@ export class Bot {
       finishTask(job,{waitingUser:result?.waitingUser,suppressed:result?.suppressed});
       if(job.deliveries.some(d=>!d.verified))job.status='needs_review';
       this.store.save();
-      if(!result?.suppressed)this.onConversation({message:m,sender:user,senderInfo,text:prepared.text,answer:String(result?.text??result)});
+      if(!result?.suppressed)this.onConversation({message:m,sender:user,senderInfo,text:historyText,answer:String(result?.text??result)});
       this.log('task_completed', { elapsedMs: Date.now() - started });
       if(quotaRetry&&job.status==='needs_review')return {needs_review:true};
     } catch (error) {
