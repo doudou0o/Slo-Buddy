@@ -13,6 +13,15 @@ node scripts/migrate-july-state.mjs verify /absolute/path/to/new-staging
 
 此工具不迁移群策略和工作区、配置、飞书远端资源、定时任务及图片等附件。飞书额度恢复队列支持保守有限重试：旧格式待执行或中途运行的任务会停为 interrupted，不会自动重放；任何可能产生副作用或交付状态不明的任务均需人工核查。Codex 桌面恢复需本人在私聊明确发起；旧版未完成队列先隔离待核对，不会自动运行。已有定时任务的迁移、去重及唯一消费者检查必须单独完成。实际切换前还需要群权限、附件、真实飞书交互和完整回滚演练。
 
+旧群消息审核记录可从一致性备份额外保存到仅供人工核对的独立归档：
+
+```sh
+node scripts/archive-legacy-reviews.mjs /absolute/private/backup/.private/group-reviews.json /absolute/private/new-review-archive.json
+node scripts/archive-legacy-reviews.mjs verify /absolute/private/new-review-archive.json
+```
+
+归档以可逆编码完整保留旧记录原始字节和来源摘要（并非加密），可在创建后或稍后校验，但不会导入新审核队列、批准或发送任何内容。旧记录可能包含私人正文、身份、图片路径、提醒及操作状态；应保存在受保护的本地目录，不提交仓库。逐项核对旧群、私聊、原消息和飞书侧交付状态，尤其 `preparing`、`sending`、`uncertain` 不能直接重发；未完成的审核需要在核实后重新发起。工具使用独占创建，不覆盖目标；若中断产生不完整文件，不得当成有效归档。实时读取运行中的来源只能用于盘点，不能代替停写后的多目录一致性备份。
+
 附件可单独暂存和校验：
 
 ```sh
