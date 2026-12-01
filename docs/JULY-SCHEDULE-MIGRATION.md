@@ -44,4 +44,4 @@ node scripts/prepare-july-schedules.mjs verify /absolute/private/new-bundle
 node scripts/prepare-july-schedules.mjs review /absolute/private/review.json /absolute/private/reviewed-scheduler.json
 ```
 
-命令只输出一个新状态草案，不覆盖原文件、不启动任务或启用配置；原先一次性任务的认领状态保留。将草案与当前配置、单消费者切换和回退方案一起重新核验后，才由操作者在服务停止时安装，并逐项启用。核对标记不证明远端实际投递状态，也不能从不一致的实时快照推断迁移已完成。原 bundle 校验适用于未修改的待核对包；核对后的独立状态草案不是原 bundle。
+命令只输出一个新状态草案，不覆盖原文件、不启动任务或启用配置；原先一次性任务的认领状态保留；已认领的迁移一次性任务不能手动重放，未认领任务一旦手动执行会先持久认领，之后不再按原时间重复发送。将草案与当前配置、单消费者切换和回退方案一起重新核验后，才由操作者在服务停止时安装，并逐项启用。核对标记不证明远端实际投递状态，也不能从不一致的实时快照推断迁移已完成。原 bundle 校验适用于未修改的待核对包；核对后的独立状态草案不是原 bundle。
