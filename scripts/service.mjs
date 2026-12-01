@@ -12,17 +12,17 @@ const action = process.argv[2] || 'status';
 const run = args => spawnSync('/bin/launchctl', args, { encoding: 'utf8' });
 if (action === 'status') {
   const result = run(['print', `${domain}/${label}`]);
-  console.log(result.status === 0 ? result.stdout.split('\n').filter(line => /state =|pid =|last exit code/.test(line)).join('\n') : 'Slo-Buddy 后台服务尚未加载。');
+  console.log(result.status === 0 ? result.stdout.split('\n').filter(line => /state =|pid =|last exit code/.test(line)).join('\n') : 'EverBuddy 后台服务尚未加载。');
 } else if (action === 'stop') {
   const result = run(['bootout', domain, plist]);
-  console.log(result.status === 0 ? 'Slo-Buddy 后台服务已停止。' : '服务未加载或停止失败。');
+  console.log(result.status === 0 ? 'EverBuddy 后台服务已停止。' : '服务未加载或停止失败。');
 } else if (action === 'install') {
 
   const lock = path.join(root, '.private/service.lock');
   if (fs.existsSync(lock)) {
     const pid = Number(fs.readFileSync(lock, 'utf8'));
     if (Number.isInteger(pid) && pid > 1) {
-      try { process.kill(pid, 0); throw new Error('请先停止正在运行的前台 Slo-Buddy，再安装后台服务。'); }
+      try { process.kill(pid, 0); throw new Error('请先停止正在运行的前台 EverBuddy，再安装后台服务。'); }
       catch (error) { if (error.code !== 'ESRCH') throw error; }
     }
   }
@@ -43,5 +43,5 @@ if (action === 'status') {
 </dict></plist>`, { mode: 0o600 });
   const result = run(['bootstrap', domain, plist]);
   if (result.status !== 0) throw new Error(result.stderr);
-  console.log('Slo-Buddy 后台服务已加载；登录 Mac 后自动启动。');
+  console.log('EverBuddy 后台服务已加载；登录 Mac 后自动启动。');
 } else throw new Error('用法：node scripts/service.mjs install|status|stop');
