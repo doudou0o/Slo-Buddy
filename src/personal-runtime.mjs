@@ -36,7 +36,7 @@ export function resolvePrivateCodexPath(config,{envPath=process.env.PATH||'',bun
  return bundledPath;
 }
 
-// Keep stable absolute user PATH entries for background tasks, but omit transient
+// Keep absolute user PATH entries for background tasks, but omit transient
 // Codex per-turn executables and empty/relative entries.
 export function backgroundServicePath(envPath,home,nodeExec){
  const candidates=[path.dirname(nodeExec),...String(envPath||'').split(path.delimiter),path.join(home,'.local/bin'),path.join(home,'.npm-global/bin'),'/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin'];

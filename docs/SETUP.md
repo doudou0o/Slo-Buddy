@@ -104,7 +104,7 @@ npm run service -- status
 
 当前登录用户下注册 `local.slo-buddy` LaunchAgent，写入 `~/Library/LaunchAgents/local.slo-buddy.plist`，登录后启动，退出后由系统拉起。依赖该项目目录和当时 Node 的绝对路径，不要安装后直接移动目录。
 
-安装时会保存当时的稳定绝对 PATH 项，以便后台找到本机命令；临时 Codex 会话目录和相对路径不会保存。后来安装的新命令可能需要重新安装服务或在配置中指定路径；PATH 并不等同完整交互式 shell 环境。
+安装时会保存当时的绝对 PATH 项，以便后台找到本机命令；临时 Codex 会话目录和相对路径不会保存。其他临时目录也可能失效，后来安装的新命令可能需要重新安装服务或在配置中指定路径；PATH 并不等同完整交互式 shell 环境。
 
 停止守护：
 
