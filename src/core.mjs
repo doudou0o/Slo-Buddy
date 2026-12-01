@@ -150,6 +150,8 @@ export class Bot {
     this.store.save();
     const approval=owner&&m.chat_type==='p2p'&&text.match(/^确认发送 ([A-F0-9]{16})$/);
     if(approval&&this.groupReviews){try{await this.groupReviews.approve({scope:{app:this.appId,type:'private',chat:m.chat_id},owner:true,senderType:'user',senderId:user,originalText:text},approval[1]);await reply('已按确认发送到原群。');}catch(error){await reply(error.message);}return;}
+    const cancelReview=owner&&m.chat_type==='p2p'&&text.match(/^取消审核 ([A-F0-9]{16})$/);
+    if(cancelReview&&this.groupReviews){try{this.groupReviews.cancel({scope:{app:this.appId,type:'private',chat:m.chat_id},owner:true,senderType:'user',senderId:user,originalText:text},cancelReview[1]);await reply('已取消这份待审核群消息。');}catch(error){await reply(error.message);}return;}
     const media = ['image', 'file', 'post', 'sticker', 'emotion'].includes(m.message_type) && this.prepareMedia;
     if (!media && (m.message_type !== 'text' || !text)) { await reply('暂不支持这类消息。可以发送文字、图片或图文消息；群内请 @智能体。'); return; }
     if (text.length > 20000) { await reply('这条消息太长，请拆成几条发送。'); return; }
