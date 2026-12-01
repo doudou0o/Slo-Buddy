@@ -9,3 +9,21 @@ node scripts/prepare-july-app.mjs /absolute/private/input.json /absolute/private
 ```
 
 使用一致性备份作为来源，核对应用、目标配置、当前授权、目标机器人身份和源/目标摘要；备份、恢复及真实连接验收完成前不要启用。此文件是待审草案，不覆盖安装、不自动迁移群策略或计划任务。
+
+## 伙伴人设与偏好草案
+
+旧安装的伙伴名字、人格文本与模型偏好需要单独盘点；应用身份草案不会自动迁移它们。`scripts/prepare-persona-migration.mjs` 只把明确选中的配置项写入独立私有审核文件，不修改目标、不连接飞书、不启用应用，也不选取应用凭证字段。允许选择 `name`、`model`、`reasoningEffort`、`historyLimit`、`inheritGlobalPersona`、`memory.enabled`、`persona.personality`、`persona.habits`、`persona.tone` 和 `persona.groupRules`；字段以逗号分隔，不选的内容不会进入草案。群规则和部分人格内容可能进入已授权群的上下文；旧文本也可能含私人信息或凭证，应先逐项审查。该草案不迁移长期记忆数据库、群授权、技能或定时任务。
+
+先以停写后的备份作为旧配置，并对目标配置执行预览：
+
+```sh
+node scripts/prepare-persona-migration.mjs inspect /absolute/private/source.json /absolute/private/target.json name,persona.tone
+```
+
+输出仅有字段名及源、目标摘要，不包含人格正文。若决定生成草案，使用预览返回的两项摘要，并指定一个不存在的私有文件：
+
+```sh
+node scripts/prepare-persona-migration.mjs stage /absolute/private/source.json /absolute/private/target.json name,persona.tone SOURCE_DIGEST TARGET_DIGEST /absolute/private/persona-review.json
+```
+
+源选中字段或目标配置变化时拒绝生成；草案按 0600 创建且不覆盖已有文件。检查草案内容和适用范围后，再人工将所需字段合并到停止状态下的新实例配置，复核最新目标配置、授权和启动计划。工具不自动应用草案，摘要也不能证明其他目录处于一致性备份状态。
