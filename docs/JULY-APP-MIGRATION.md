@@ -26,4 +26,10 @@ node scripts/prepare-persona-migration.mjs inspect /absolute/private/source.json
 node scripts/prepare-persona-migration.mjs stage /absolute/private/source.json /absolute/private/target.json name,persona.tone SOURCE_DIGEST TARGET_DIGEST /absolute/private/persona-review.json
 ```
 
-生成时重新读取后若发现源选中字段或目标配置与预览不符，工具会拒绝生成；草案按 0600 创建且不覆盖已有文件。检查草案内容和适用范围后，再人工将所需字段合并到停止状态下的新实例配置，复核最新目标配置、授权和启动计划。工具不自动应用草案；两次读取之间及读取之后仍可能发生变化，摘要不能代替停写或证明其他目录处于一致性备份状态。
+生成时重新读取后若发现源选中字段或目标配置与预览不符，工具会拒绝生成；草案按 0600 创建且不覆盖已有文件。检查草案内容和适用范围后，可在停止状态的源和目标上生成独立新配置：
+
+```sh
+node scripts/prepare-persona-migration.mjs build /absolute/private/source.json /absolute/private/target.json /absolute/private/persona-review.json /absolute/private/new-config.json
+```
+
+这一步重新核对源、目标及草案，拒绝任何变化，仅合并选定字段，输出的完整配置按 0600 创建，不覆盖或安装到目标。它保留目标原有应用与权限配置，因此文件仍可能包含敏感信息，启用前须检查应用、群授权及定时任务。两次读取之间及读取之后仍可能发生变化，摘要不能代替停写或证明其他目录处于一致性备份状态。
