@@ -1,11 +1,13 @@
+import {groupWorkspaceBinding} from './group-workspace-binding.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 // Group workspaces never share the owner's workspace or another app's group.
-export function workspaceForContext(root,{appId,chatId,chatType}){
+export function workspaceForContext(root,{appId,chatId,chatType,config}){
  if(chatType!=='group')return path.join(root,'workspace');
  if(!appId||!chatId)throw Error('群工作区缺少应用或群身份');
+ const configured=config?groupWorkspaceBinding(config,appId,chatId,{appRoot:root}):null;if(configured)return configured;
  const id=crypto.createHash('sha256').update(JSON.stringify([appId,chatId])).digest('hex');
  const parent=path.join(root,'.private','group-workspaces');
  fs.mkdirSync(parent,{recursive:true,mode:0o700});

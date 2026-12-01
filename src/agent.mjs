@@ -7,6 +7,7 @@ import {readGroupContextFiles} from './group-context-files.mjs';
 import {requestExecutionRules,planNotice} from './request-plan.mjs';
 import {useLocalPrivateRuntime,localPrivateThreadOptions,readPrivateContext,resolvePrivateCodexPath} from './personal-runtime.mjs';
 import {workspaceForContext} from './scoped-workspace.mjs';
+import {groupWorkspaceBinding} from './group-workspace-binding.mjs';
 import {allowedGroupSkills,groupContext} from './group-access.mjs';
 import {browserAllowed} from './browser.mjs';
 import {syncCodexAuth} from './codex-auth.mjs';
@@ -19,7 +20,7 @@ import {loadMemory,contextKnowledge} from './memory.mjs';
 export {root};
 export function createAgent(appId='main',brokerToken='',dependencies={}) {
  return {async run(text,{threadId,signal,chatId='',chatType='p2p',topicId='',replyToMessageId='',longMemory=null,companionshipContext=null,taskContext=[],memoryContext='',toolPort=null,summaryMode=false,scheduledTask=false,responseSchema,scopeTag='',timezone='',images=[],sender={},history=[],onThread=()=>{},onProgress=()=>{},onSideEffectRisk=()=>{},onTiming=()=>{},restorePrivateDay}={}){
-  const settings=(dependencies.loadSettings||loadConfig)();const localPrivate=useLocalPrivateRuntime(settings,{chatType,sender,summaryMode,scheduledTask});const started=Date.now();const policy={...policyFor(settings,chatType,{appId,chatId}),...(scheduledTask?{localFileWrite:false,documentWrite:false,imageGeneration:false}:{})};const workspace=policy.localFiles&&!summaryMode?workspaceForContext(root,{appId,chatId,chatType}):null;const localAccess=workspace?{[workspace]:canWriteLocal(policy,chatType)?'write':'read'}:{};
+  const settings=(dependencies.loadSettings||loadConfig)();const initialGroupWorkspace=chatType==='group'?groupWorkspaceBinding(settings,appId,chatId,{appRoot:root}):null;const localPrivate=useLocalPrivateRuntime(settings,{chatType,sender,summaryMode,scheduledTask});const started=Date.now();const policy={...policyFor(settings,chatType,{appId,chatId}),...(scheduledTask?{localFileWrite:false,documentWrite:false,imageGeneration:false}:{})};const workspace=policy.localFiles&&!summaryMode?workspaceForContext(root,{appId,chatId,chatType,config:settings}):null;const localAccess=workspace?{[workspace]:canWriteLocal(policy,chatType)?'write':'read'}:{};
   const scope=crypto.createHash('sha256').update(appId+':'+chatId+':'+chatType+(topicId?':'+topicId:'')+(summaryMode?':summary':'')+(scopeTag?':'+scopeTag:'')).digest('hex').slice(0,24);
   const home=path.join(root,'.private/codex',scope);fs.mkdirSync(home,{recursive:true,mode:0o700});
   // Restricted contexts never inherit desktop plugins, MCP servers, skills or instructions.
@@ -42,7 +43,7 @@ export function createAgent(appId='main',brokerToken='',dependencies={}) {
   const initialGroupLocalSkillVersion=localSkillVersion(settings,appId,chatId);
   const perGroup=chatType==='group'?groupContext(settings,appId,chatId):null;const groupFiles=chatType==='group'&&!summaryMode&&!scheduledTask?readGroupContextFiles(settings,appId,chatId):null;
   const groupExecutionScope=chatType==='group'?{skills:allowedGroupSkills(settings,appId,chatId)??null,role:sender.groupRole||'legacy'}:null;
-  const version=(localPrivate?'local-private-v1:'+JSON.stringify(settings.privateRuntime)+':':'restricted-v1:')+'private-context-v1:'+(privateContext?.version||'none')+':request-plan-v1:'+JSON.stringify(settings.browser)+':'+knowledgeVersion+':'+crypto.createHash('sha256').update(JSON.stringify([perGroup,groupExecutionScope,groupFiles?.version,localSkillVersion(settings,appId,chatId)])).digest('hex')+':'+(longMemory?.version||'disabled')+':'+crypto.createHash('sha256').update(JSON.stringify(companionshipContext)).digest('hex')+':'+crypto.createHash('sha256').update(JSON.stringify(policy)).digest('hex');
+  const version=(localPrivate?'local-private-v1:'+JSON.stringify(settings.privateRuntime)+':':'restricted-v1:')+'private-context-v1:'+(privateContext?.version||'none')+':request-plan-v1:'+JSON.stringify(settings.browser)+':'+knowledgeVersion+':'+crypto.createHash('sha256').update(JSON.stringify([perGroup,groupExecutionScope,groupFiles?.version,initialGroupWorkspace,localSkillVersion(settings,appId,chatId)])).digest('hex')+':'+(longMemory?.version||'disabled')+':'+crypto.createHash('sha256').update(JSON.stringify(companionshipContext)).digest('hex')+':'+crypto.createHash('sha256').update(JSON.stringify(policy)).digest('hex');
   const versionFile=path.join(home,'knowledge-version');
   const sameKnowledge=fs.existsSync(versionFile)&&fs.readFileSync(versionFile,'utf8')===version;
   const thread=threadId&&sameKnowledge?codex.resumeThread(threadId,options):codex.startThread(options);
@@ -52,6 +53,7 @@ export function createAgent(appId='main',brokerToken='',dependencies={}) {
   const {events}=await thread.runStreamed([{type:'text',text:prompt},...images.map(p=>({type:'local_image',path:p}))],{signal,...(responseSchema?{outputSchema:responseSchema}:{})});
   const result=await collectResponse(events,{finalOnly:Boolean(responseSchema),onThread:id=>{activeThreadId=id;fs.writeFileSync(versionFile,version,{mode:0o600});onThread(id);},onProgress,onSideEffectRisk,onTiming,started});
   if(trackPrivate&&activeThreadId){try{const after=getCompaction(activeThreadId),safe=after&&(activeThreadId===threadId&&before?sameCompaction(before,after):after.marker===-1);const record={threadId:activeThreadId,...((after||before)?{compaction:after||before}:{}),historyNeedsRestore:Boolean(after?!safe:before),consecutiveRestores:restoreNeeded&&(after?!safe:before)?(relevant?.consecutiveRestores||0)+1:0};const tmp=compactionFile+'.'+crypto.randomUUID()+'.tmp';fs.writeFileSync(tmp,JSON.stringify(record),{flag:'wx',mode:0o600});fs.renameSync(tmp,compactionFile)}catch{/* Missing metadata is treated as unverified on a later turn. */}}
+  if(chatType==='group'&&groupWorkspaceBinding((dependencies.loadSettings||loadConfig)(),appId,chatId,{appRoot:root})!==initialGroupWorkspace)throw Error('群工作目录绑定已变化，请重新提出请求');
   if(chatType==='group'&&localSkillVersion((dependencies.loadSettings||loadConfig)(),appId,chatId)!==initialGroupLocalSkillVersion)throw Error('本群 Skill 授权已变化，请重新提出请求');
   if(groupFiles&&readGroupContextFiles((dependencies.loadSettings||loadConfig)(),appId,chatId).version!==groupFiles.version)throw Error('群上下文已变化，请重新提出请求');
   return result;

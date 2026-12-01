@@ -13,10 +13,10 @@ export async function readGroupHistoryWithRetry(read,{authorize=()=>{},wait=ms=>
 }
 
 // Reads a bounded same-group history and writes only that group's isolated workspace.
-export async function runGroupDaily(job,{root,api,generate,now=new Date(),resolveSender,authorize=()=>{}}={}){
+export async function runGroupDaily(job,{root,api,generate,config,now=new Date(),resolveSender,authorize=()=>{}}={}){
  if(!job?.app||!/^oc_[A-Za-z0-9]+$/.test(job.chatId||'')||typeof generate!=='function')throw Error('群日报配置无效');
  authorize();const timeZone=job.timezone||'Asia/Shanghai';const midnight=CronExpressionParser.parse('0 0 * * *',{tz:timeZone,currentDate:new Date(now.getTime()+1)});const today=midnight.prev().toDate(),yesterday=midnight.prev().toDate();
- const workspace=workspaceForContext(root,{appId:job.app,chatId:job.chatId,chatType:'group'}),workspaceRoot=path.dirname(workspace),slug=path.basename(workspace);
+ const workspace=workspaceForContext(root,{appId:job.app,chatId:job.chatId,chatType:'group',config}),workspaceRoot=path.dirname(workspace),slug=path.basename(workspace);
  const format=date=>new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
  const fetchPage=({type,id,page})=>{const q=new URLSearchParams({container_id_type:type,container_id:id,sort_type:'ByCreateTimeDesc',page_size:'50',...(type==='thread'?{start_time:String(Math.floor(yesterday.getTime()/1000)),end_time:String(Math.ceil(now.getTime()/1000))}:{}),...(page?{page_token:page}:{})});return readGroupHistoryWithRetry(()=>api.request('/im/v1/messages?'+q),{authorize})};
  const result=await syncGroupTranscript({chatId:job.chatId,fromMs:yesterday.getTime(),toMs:now.getTime(),fetchPage,strict:true,resolveSender:resolveSender||((s)=>s?.id?{id:s.id,name:s.sender_type==='app'?'机器人':'群成员'}:null),save:record=>{authorize();return appendRecord({workspace,record},{allowedRoot:workspaceRoot,timeZone,strictConflict:true})}});

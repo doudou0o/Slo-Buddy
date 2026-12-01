@@ -22,11 +22,11 @@ import {generateImage} from './image-worker.mjs';
 import {loadConfig,credentials,root} from './config.mjs';import {documentId as documentIdForFolder} from './feishu.mjs';
 import {policyFor,checkDocument,checkFolder,readLocalText,canWriteLocal,writeLocalText} from './policy.mjs';import {Feishu} from './feishu.mjs';
 const config=loadConfig();const app=config.apps.find(a=>a.id===process.env.BUDDY_APP);if(!app)throw Error('未知应用');const creds=credentials(app);const scheduled=process.env.BUDDY_SCHEDULED==='true';let policy={...policyFor(config,process.env.BUDDY_CHAT_TYPE,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID}),...(scheduled?{documentWrite:false,localFileWrite:false,imageGeneration:false}:{})};const api=new Feishu({root,appId:creds.FEISHU_APP_ID,appSecret:creds.FEISHU_APP_SECRET,scopeApp:app.id});
-const workspace=policy.localFiles?workspaceForContext(root,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID,chatType:process.env.BUDDY_CHAT_TYPE}):null;
+const workspace=policy.localFiles?workspaceForContext(root,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID,chatType:process.env.BUDDY_CHAT_TYPE,config}):null;
 const server=new McpServer({name:'everbuddy-tools',version:'1.0.0'});
 const initialLocalSkillVersion=localSkillVersion(config,app.id,process.env.BUDDY_CHAT_ID);
 function refreshToolAuthorization(name,args={}){
- const current=loadConfig();const chatType=process.env.BUDDY_CHAT_TYPE,chatId=process.env.BUDDY_CHAT_ID;if(chatType==='group'&&localSkillVersion(current,app.id,chatId)!==initialLocalSkillVersion)throw Error('本群 Skill 授权已变化，请重新提出请求');
+ const current=loadConfig();const chatType=process.env.BUDDY_CHAT_TYPE,chatId=process.env.BUDDY_CHAT_ID;if(workspace&&workspaceForContext(root,{appId:app.id,chatId,chatType,config:current})!==workspace)throw Error('群工作目录绑定已变化');if(chatType==='group'&&localSkillVersion(current,app.id,chatId)!==initialLocalSkillVersion)throw Error('本群 Skill 授权已变化，请重新提出请求');
  policy=authorizeTool(current,{appId:app.id,chatId,chatType,senderId:process.env.BUDDY_USER_ID,senderType:process.env.BUDDY_SENDER_TYPE,owner:process.env.BUDDY_OWNER==='true',scheduled},name,args);
  if(['list_archive_images','save_group_image'].includes(name)&&!archiveTarget(current,app.id,chatId))throw Error('当前群图片归档未配置');
 }
