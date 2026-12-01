@@ -31,3 +31,7 @@ test('does not restore a stale service lock',t=>{
  const {dir,roots,app}=fixture(t),lock=path.join(app,'service.lock');fs.writeFileSync(lock,'99999999');const backup=path.join(dir,'backup'),dest=path.join(dir,'restore');
  backupRoots({roots,destination:backup,serviceLock:lock,quiesced:true});restoreRoots(backup,dest);assert.equal(fs.existsSync(path.join(dest,'app/service.lock')),false);
 });
+test('dangling links are quarantined only when explicitly requested and never recreated',t=>{
+ const {dir,roots,app}=fixture(t),link=path.join(app,'dangling'),target='/missing/private-target',backup=path.join(dir,'backup'),dest=path.join(dir,'restore');fs.symlinkSync(target,link);assert.throws(()=>backupRoots({roots,destination:path.join(dir,'strict'),quiesced:true}));const result=backupRoots({roots,destination:backup,quiesced:true,quarantineDanglingLinks:true});assert.equal(result.quarantinedLinks,1);assert.equal(verifyRoots(backup).unresolvedLinks.length,1);const restored=restoreRoots(backup,dest);assert.equal(restored.quarantinedLinks,1);assert.equal(fs.existsSync(path.join(dest,'app/dangling')),false);assert.equal(JSON.parse(fs.readFileSync(path.join(dest,'unresolved-links.json'))).links[0].target,target);
+ const file=path.join(backup,'manifest.json'),manifest=JSON.parse(fs.readFileSync(file));manifest.unresolvedLinks[0].path='../escape';fs.writeFileSync(file,JSON.stringify(manifest));assert.throws(()=>verifyRoots(backup),/无效/);
+});

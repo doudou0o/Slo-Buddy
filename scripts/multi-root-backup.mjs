@@ -19,7 +19,7 @@ function copyFile(src,dest,mode){
 function assertStopped(lock){if(!lock||!fs.existsSync(lock))return;const pid=Number(fs.readFileSync(lock,'utf8').trim());if(!Number.isInteger(pid)||pid<2)throw Error('运行锁无效');try{process.kill(pid,0)}catch(e){if(e.code==='ESRCH')return;throw Error('无法确认服务停止')}throw Error('服务仍在运行')}
 function walk(base,rel,visit){const p=rel?path.join(base,rel):base;const s=fs.lstatSync(p);if(rel)visit(rel,p,s);if(s.isDirectory()&&!s.isSymbolicLink())for(const x of fs.readdirSync(p).sort())walk(base,rel?rel+'/'+x:x,visit)}
 function readManifest(base){const p=path.join(base,manifestFile),s=fs.lstatSync(p);if(!s.isFile()||s.nlink!==1||s.size>20*1024*1024)throw Error('备份清单无效');return JSON.parse(fs.readFileSync(p,'utf8'))}
-export function backupRoots({roots,destination,excluded={},serviceLock,quiesced=false}){
+export function backupRoots({roots,destination,excluded={},serviceLock,quiesced=false,quarantineDanglingLinks=false}){
  if(!quiesced)throw Error('必须先排空所有写入者并明确确认静止状态');
  const entries=Object.entries(roots||{});if(!entries.length||entries.some(([id])=>!idOK(id)))throw Error('来源名称无效');
  const canonicalLock=serviceLock&&fs.existsSync(serviceLock)?fs.realpathSync(serviceLock):serviceLock&&path.resolve(serviceLock);
@@ -27,11 +27,11 @@ export function backupRoots({roots,destination,excluded={},serviceLock,quiesced=
  for(const [i,a] of sources.entries())for(const b of sources.slice(i+1))if(inside(a.base,b.base)||inside(b.base,a.base))throw Error('来源目录不能重叠');
  for(const [id,items] of Object.entries(excluded)){if(!sources.some(x=>x.id===id)||!Array.isArray(items)||items.some(x=>!relativeOK(x)))throw Error('排除路径无效')}
  const dest=checkedDestination(destination);if(sources.some(s=>inside(s.base,dest)||inside(dest,s.base)))throw Error('目标目录必须独立');assertStopped(serviceLock);
- fs.mkdirSync(dest,{mode:0o700});const data=path.join(dest,'data');fs.mkdirSync(data,{mode:0o700});const files=[],links=[],directories=[];
+ fs.mkdirSync(dest,{mode:0o700});const data=path.join(dest,'data');fs.mkdirSync(data,{mode:0o700});const files=[],links=[],unresolvedLinks=[],directories=[];
  for(const source of sources){const ignore=excluded[source.id]||[];const excludedPath=p=>ignore.some(x=>p===x||p.startsWith(x+'/'));
   function scan(rel){if(rel&&excludedPath(rel))return;const sourcePath=rel?path.join(source.base,rel):source.base;if(canonicalLock&&sourcePath===canonicalLock)return;const st=fs.lstatSync(sourcePath);
    if(st.isSymbolicLink()){
-    const resolved=fs.realpathSync(sourcePath);const target=sources.find(s=>inside(s.base,resolved));if(!target)throw Error('链接目标不属于已登记的来源');
+    let resolved;try{resolved=fs.realpathSync(sourcePath)}catch(e){if(e.code!=='ENOENT'||quarantineDanglingLinks!==true)throw e;const target=fs.readlinkSync(sourcePath),after=fs.lstatSync(sourcePath);if(!after.isSymbolicLink()||after.ino!==st.ino||after.mtimeMs!==st.mtimeMs||after.ctimeMs!==st.ctimeMs)throw Error('链接在备份期间发生变化');if(!target||target.length>4096||target.includes('\0'))throw Error('悬空链接目标无效');unresolvedLinks.push({root:source.id,path:rel,target});return;}const target=sources.find(s=>inside(s.base,resolved));if(!target)throw Error('链接目标不属于已登记的来源');
     const targetPath=path.relative(target.base,resolved).split(path.sep).join('/');if(targetPath&&!relativeOK(targetPath))throw Error('链接目标无效');
     links.push({root:source.id,path:rel,targetRoot:target.id,targetPath});return;
    }
@@ -42,8 +42,8 @@ export function backupRoots({roots,destination,excluded={},serviceLock,quiesced=
   scan('');
  }
  assertStopped(serviceLock);if(!files.length)throw Error('备份没有文件');
- const manifest={format:'everbuddy-multi-root-v1',createdAt:new Date().toISOString(),consistency:'operator-quiesced',roots:sources.map(x=>x.id),excluded,files,links,directories};
- fs.writeFileSync(path.join(dest,manifestFile),JSON.stringify(manifest,null,2)+'\n',{flag:'wx',mode:0o600});return {files:files.length,links:links.length,directories:directories.length};
+ const manifest={format:'everbuddy-multi-root-v1',createdAt:new Date().toISOString(),consistency:'operator-quiesced',roots:sources.map(x=>x.id),excluded,files,links,directories,...(unresolvedLinks.length?{unresolvedLinks}:{})};
+ fs.writeFileSync(path.join(dest,manifestFile),JSON.stringify(manifest,null,2)+'\n',{flag:'wx',mode:0o600});return {files:files.length,links:links.length,directories:directories.length,...(unresolvedLinks.length?{quarantinedLinks:unresolvedLinks.length}:{})};
 }
 export function verifyRoots(backup){
  const base=fs.realpathSync(backup),m=readManifest(base);if(m.format!=='everbuddy-multi-root-v1'||!Array.isArray(m.roots)||!m.roots.length||m.roots.some(x=>!idOK(x))||new Set(m.roots).size!==m.roots.length||!Array.isArray(m.files)||!m.files.length||!Array.isArray(m.links)||!Array.isArray(m.directories))throw Error('备份清单无效');
@@ -52,6 +52,7 @@ export function verifyRoots(backup){
  const ids=new Set(m.roots),all=new Set(),files=new Set();function valid(e){if(!ids.has(e.root)||!relativeOK(e.path))throw Error('备份清单无效');const key=e.root+'/'+e.path;if(all.has(key))throw Error('备份清单重复');all.add(key);return key}
  for(const e of m.directories)valid(e);
  for(const e of m.links){valid(e);if(!ids.has(e.targetRoot)||!(e.targetPath===''||relativeOK(e.targetPath)))throw Error('链接目标无效')}
+ if(m.unresolvedLinks!==undefined&&!Array.isArray(m.unresolvedLinks))throw Error('悬空链接清单无效');for(const e of m.unresolvedLinks||[]){valid(e);if(typeof e.target!=='string'||!e.target||e.target.length>4096||e.target.includes('\0'))throw Error('悬空链接清单无效')}
  for(const e of m.files){const key=valid(e);if(!Number.isSafeInteger(e.size)||e.size<0||!/^[a-f0-9]{64}$/.test(e.sha256)||!Number.isInteger(e.mode)||e.mode<0||e.mode>0o700)throw Error('备份清单无效');const actual=copyFile(path.join(base,'data',e.root,e.path));if(actual.size!==e.size||actual.sha256!==e.sha256)throw Error('备份内容校验失败');files.add(key)}
  if(seen.size!==files.size||[...seen].some(x=>!files.has(x)))throw Error('备份包含清单外文件');return m;
 }
@@ -61,6 +62,7 @@ export function restoreRoots(backup,destination){
  for(const e of m.directories)fs.mkdirSync(path.join(dest,e.root,e.path),{recursive:true,mode:0o700});
  for(const e of m.files){const got=copyFile(path.join(base,'data',e.root,e.path),path.join(dest,e.root,e.path),e.mode);if(got.sha256!==e.sha256||got.size!==e.size)throw Error('备份在恢复期间发生变化')}
  for(const e of m.links){const link=path.join(dest,e.root,e.path),target=path.join(dest,e.targetRoot,e.targetPath);fs.mkdirSync(path.dirname(link),{recursive:true,mode:0o700});fs.symlinkSync(path.relative(path.dirname(link),target)||'.',link)}
- return {files:m.files.length,links:m.links.length,missingLinkTargets:m.links.filter(e=>!fs.existsSync(path.join(dest,e.root,e.path))).length,destination:dest};
+ if(m.unresolvedLinks?.length)fs.writeFileSync(path.join(dest,'unresolved-links.json'),JSON.stringify({note:'未重建这些悬空链接；需人工核对依赖',links:m.unresolvedLinks},null,2)+'\n',{flag:'wx',mode:0o600});
+ return {files:m.files.length,links:m.links.length,missingLinkTargets:m.links.filter(e=>!fs.existsSync(path.join(dest,e.root,e.path))).length,...(m.unresolvedLinks?.length?{quarantinedLinks:m.unresolvedLinks.length}:{}),destination:dest};
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){const [op,a,b]=process.argv.slice(2);let result;if(op==='backup'&&a&&!b)result=backupRoots(JSON.parse(fs.readFileSync(a,'utf8')));else if(op==='verify'&&a&&!b){const m=verifyRoots(a);result={files:m.files.length,links:m.links.length,verified:true}}else if(op==='restore'&&a&&b)result=restoreRoots(a,b);else throw Error('用法：multi-root-backup.mjs backup <配置 JSON> | verify <备份目录> | restore <备份目录> <新目录>');console.log(JSON.stringify(result))}
+if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){const [op,a,b]=process.argv.slice(2);let result;if(op==='backup'&&a&&!b)result=backupRoots(JSON.parse(fs.readFileSync(a,'utf8')));else if(op==='verify'&&a&&!b){const m=verifyRoots(a);result={files:m.files.length,links:m.links.length,verified:true,...(m.unresolvedLinks?.length?{quarantinedLinks:m.unresolvedLinks.length}:{})}}else if(op==='restore'&&a&&b)result=restoreRoots(a,b);else throw Error('用法：multi-root-backup.mjs backup <配置 JSON> | verify <备份目录> | restore <备份目录> <新目录>');console.log(JSON.stringify(result))}
