@@ -26,4 +26,4 @@ node scripts/prepare-persona-migration.mjs inspect /absolute/private/source.json
 node scripts/prepare-persona-migration.mjs stage /absolute/private/source.json /absolute/private/target.json name,persona.tone SOURCE_DIGEST TARGET_DIGEST /absolute/private/persona-review.json
 ```
 
-源选中字段或目标配置变化时拒绝生成；草案按 0600 创建且不覆盖已有文件。检查草案内容和适用范围后，再人工将所需字段合并到停止状态下的新实例配置，复核最新目标配置、授权和启动计划。工具不自动应用草案，摘要也不能证明其他目录处于一致性备份状态。
+生成时重新读取后若发现源选中字段或目标配置与预览不符，工具会拒绝生成；草案按 0600 创建且不覆盖已有文件。检查草案内容和适用范围后，再人工将所需字段合并到停止状态下的新实例配置，复核最新目标配置、授权和启动计划。工具不自动应用草案；两次读取之间及读取之后仍可能发生变化，摘要不能代替停写或证明其他目录处于一致性备份状态。
