@@ -229,7 +229,7 @@ export class Bot {
         sender: senderInfo, chatType: m.chat_type, history: history.slice(-this.historyLimit()),
         messageId:m.message_id,chatId: m.chat_id, topicId:m.thread_id||'',replyToMessageId:m.thread_id?m.message_id:'', images: prepared.images,
         threadId: restoreDay?undefined:this.store.data.threads[key], signal: controller.signal,
-        restorePrivateDay:dayEnabled&&!restoreDay?()=>this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone):undefined,
+        restorePrivateDay:dayEnabled?()=>this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone):undefined,
         onTaskEvent:event=>{if(event?.status==='started')sideEffectRisk=true;recordOperation(job,event);this.store.save();if(event.kind==='request_plan')this.log('task_plan_updated',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id,stage:job.plan.steps.map(s=>s.id+':'+s.status).join('，')});},
         onTiming: (stage, elapsedMs) => this.log('agent_timing', { stage, elapsedMs,chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id }),
         onThread: id => { this.store.data.threads[key] = id; this.store.save(); },
