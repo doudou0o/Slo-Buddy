@@ -1,4 +1,5 @@
 import {findHistoryImage,asksForImage} from './history-images.mjs';
+import {readReactions} from './reaction-context.mjs';
 // Hydrate references and historical pictures only within the authorized chat/topic.
 export async function prepareMessageContext({api,store,message,sender,signal,now=Date.now()}) {
  const sections=[],images=[];const reference=message.parent_id||message.root_id;
@@ -33,5 +34,6 @@ export async function prepareMessageContext({api,store,message,sender,signal,now
    }
   }
  }
+ const reactions=await readReactions({api,store,message,signal,now});if(reactions)sections.push(reactions);
  return {text:sections.join('\n\n'),images};
 }
