@@ -47,8 +47,8 @@ export class Store {
 }
 
 export class Bot {
-  constructor({ store, agent, send, prepareMedia, onFinalResponse = async () => {}, addThinking = async () => null, removeThinking = async () => {}, resolveSender = async () => null, onConversation = () => {}, onOwnerMessage = () => {}, onObserved = () => {}, shouldReply = () => false, prepareContext = async () => ({text:"",images:[]}), privateDaySettings = () => null, loadPrivateDay = async () => '', historyLimit = () => 40, botMessages = () => defaultBotMessages, groupAccess = () => 'member', botOpenId = '', allowedUsers = [], timeoutMs = 600000, log = () => {} }) {
-    Object.assign(this, { store, agent, send, prepareMedia, addThinking, removeThinking, resolveSender, prepareContext, privateDaySettings, loadPrivateDay, onConversation, onOwnerMessage, onObserved, shouldReply, historyLimit, botMessages, groupAccess, botOpenId, allowedUsers, timeoutMs, log });
+  constructor({ store, agent, send, prepareMedia, onFinalResponse = async () => {}, addThinking = async () => null, removeThinking = async () => {}, resolveSender = async () => null, onConversation = () => {}, onOwnerMessage = () => {}, freshHumanRequest = async () => null, onObserved = () => {}, shouldReply = () => false, prepareContext = async () => ({text:"",images:[]}), privateDaySettings = () => null, loadPrivateDay = async () => '', historyLimit = () => 40, botMessages = () => defaultBotMessages, groupAccess = () => 'member', botOpenId = '', allowedUsers = [], timeoutMs = 600000, log = () => {} }) {
+    Object.assign(this, { store, agent, send, prepareMedia, addThinking, removeThinking, resolveSender, prepareContext, privateDaySettings, loadPrivateDay, onConversation, onOwnerMessage, freshHumanRequest, onObserved, shouldReply, historyLimit, botMessages, groupAccess, botOpenId, allowedUsers, timeoutMs, log });
     this.onFinalResponse=onFinalResponse;
     this.active = new Map();
     this.pending = new Set();
@@ -81,10 +81,28 @@ export class Bot {
     }
     if (!this.store.claim(m.message_id)) return;
     if(sender.sender_type==='bot'){
-      const admitted=admitBot({state:this.store.data,message:m,sender,botOpenId:this.botOpenId,policy:this.botMessages()});this.store.save();if(!admitted)return;
+      const policy=this.botMessages(),admitted=admitBot({state:this.store.data,message:m,sender,botOpenId:this.botOpenId,policy});this.store.save();
+      if(!admitted){
+        const turn=this.store.data.botRounds?.[m.chat_id];
+        if(policy.enabled&&policy.allowlist.includes(user)&&turn?.count>=policy.maxRounds){
+          const snapshot=JSON.stringify(turn);let recovery;
+          recovery=Promise.resolve().then(()=>this.freshHumanRequest(m,sender,structuredClone(turn))).then(id=>{
+            const current=this.store.data.botRounds?.[m.chat_id],latest=this.botMessages();
+            if(!id||JSON.stringify(current)!==snapshot||!latest.enabled||!latest.allowlist.includes(user)||!this.store.data.groups?.includes(m.chat_id)||!this.groupAccess({chatId:m.chat_id,senderId:user,senderType:'bot',owner:false})||(current.humanResetIds||[]).includes(id)||current.humanResetId===id)return;
+            this.store.data.botRounds[m.chat_id]={count:0,lastAt:0,humanResetId:id,humanResetIds:[...(current.humanResetIds||[]),id].slice(-100)};
+            const allowed=admitBot({state:this.store.data,message:m,sender,botOpenId:this.botOpenId,policy:latest});this.store.save();if(allowed)this.enqueue(event);
+          }).catch(error=>this.log('bot_recovery_failed',{error:error.message})).finally(()=>this.pending.delete(recovery));
+          this.pending.add(recovery);
+        }
+        return;
+      }
     }else if(m.chat_type==='group' && this.store.data.groups?.includes(m.chat_id)){
       this.store.data.botRounds??={};this.store.data.botRounds[m.chat_id]={count:0,lastAt:0,humanResetId:this.store.data.botRounds[m.chat_id]?.humanResetId,humanResetIds:this.store.data.botRounds[m.chat_id]?.humanResetIds||[]};this.store.save();
     }
+    this.enqueue(event);
+  }
+  enqueue(event){
+    const {message:m,sender}=event,user=sender.sender_id.open_id;
     const key=conversationKey(m,user);
     let command='';try{command=JSON.parse(m.content).text||'';}catch{}
     for(const mention of m.mentions||[])if(mention.id?.open_id===this.botOpenId&&mention.key)command=command.split(mention.key).join('');

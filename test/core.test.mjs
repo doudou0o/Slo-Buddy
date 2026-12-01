@@ -247,3 +247,11 @@ test('authorized human mention of allowlisted bot restores an exhausted bot conv
  const stale=event('继续',{chat_type:'group',chat_id:'group',create_time:'1',mentions:[{key:'@other',id:{open_id:'other-bot'}}]});store.data.botRounds.group.lastAt=Date.now();bot.accept(stale);assert.equal(store.data.botRounds.group.count,2);
  const wrong=event('继续',{chat_type:'group',chat_id:'group',create_time:String(Date.now()),mentions:[{key:'@unknown',id:{open_id:'unknown'}}]});bot.accept(wrong);assert.equal(store.data.botRounds.group.count,2);
 });
+test('exhausted bot conversation can recover from a verified recent human request',async t=>{
+ let calls=0;const {bot,store}=fixture(t,async()=>{calls++;return 'ok'});store.data.users=['owner'];store.data.groups=['group'];bot.botOpenId='july';bot.botMessages=()=>({enabled:true,allowlist:['peer'],maxRounds:2,cooldownSeconds:5});store.data.botRounds={group:{count:2,lastAt:Date.now()-10000}};bot.freshHumanRequest=async()=> 'fresh-human';
+ const e={sender:{sender_type:'bot',sender_id:{open_id:'peer'}},message:{chat_id:'group',chat_type:'group',message_id:'bot-msg',message_type:'text',content:JSON.stringify({text:'hello'}),mentions:[{id:{open_id:'july'}}]}};bot.accept(e);while(bot.pending.size)await Promise.all([...bot.pending]);assert.equal(calls,1);assert.equal(store.data.botRounds.group.humanResetId,'fresh-human');assert.equal(store.data.botRounds.group.count,1);
+});
+test('recovery refuses a stale result when the group state changes during lookup',async t=>{
+ let calls=0,resolve;const {bot,store}=fixture(t,async()=>{calls++;return 'ok'});store.data.users=['owner'];store.data.groups=['group'];bot.botOpenId='july';bot.botMessages=()=>({enabled:true,allowlist:['peer'],maxRounds:2,cooldownSeconds:5});store.data.botRounds={group:{count:2,lastAt:10}};bot.freshHumanRequest=()=>new Promise(r=>resolve=r);
+ const e={sender:{sender_type:'bot',sender_id:{open_id:'peer'}},message:{chat_id:'group',chat_type:'group',message_id:'bot-msg',message_type:'text',content:JSON.stringify({text:'hello'}),mentions:[{id:{open_id:'july'}}]}};bot.accept(e);await Promise.resolve();store.data.botRounds.group.lastAt=11;resolve('fresh-human');while(bot.pending.size)await Promise.all([...bot.pending]);assert.equal(calls,0);assert.equal(store.data.botRounds.group.count,2);
+});
