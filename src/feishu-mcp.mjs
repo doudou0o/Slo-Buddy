@@ -50,6 +50,7 @@ if(planning){
 if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='p2p'&&process.env.BUDDY_OWNER==='true'&&process.env.BUDDY_SENDER_TYPE==='user'&&process.env.BUDDY_MEMORY_CONTEXT&&process.env.BUDDY_BROKER_TOKEN){
  const privateReview=async(action,args={})=>{const r=await fetch('http://127.0.0.1:'+(process.env.BUDDY_CENTER_PORT||config.port)+'/internal/private-group-review',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({context:process.env.BUDDY_MEMORY_CONTEXT,action,...args}),signal:AbortSignal.timeout(30000)});const value=await r.json();if(!r.ok)throw Error(value.error);return value;};
  tool('list_owner_groups','列出本人可指定的已登记群，供私聊中明确选择目标；不读取群消息。',{},()=>privateReview('list'),true);
+ tool('list_pending_group_reviews','列出本人私聊中仍待确认的群审核编号、目标群和类型；不发送或批准。',{},()=>privateReview('list_pending'),true);
  tool('prepare_private_group_review','本人明确指定目标群和要发的原文或要求整理草稿时，先发本人私聊审核，确认指定编号前不发群；未要求整理时只能逐字使用本轮原文。',{group:z.string().min(1).max(200),content:z.string().min(1).max(12000)},a=>privateReview('prepare',a));
 }
 if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='group'){

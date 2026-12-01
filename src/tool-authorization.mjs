@@ -12,7 +12,7 @@ export function authorizeTool(config,context,name,args={}){
  if(['prepare_group_review','prepare_owner_source_review','prepare_group_image_review','prepare_group_schedule_review'].includes(name)&&(chatType!=='group'||scheduled||senderType!=='user'||!owner||role!=='owner'))throw Error('仅本群所有者可以请求私聊审核');
  if(name==='prepare_group_image_review')authorizeTool(config,context,'generate_and_send_image');
  if(name==='prepare_group_schedule_review')authorizeTool(config,context,'create_scheduled_task');
- if(['list_owner_groups','prepare_private_group_review'].includes(name)&&(chatType!=='p2p'||scheduled||senderType!=='user'||!owner))throw Error('仅本人私聊可准备群消息');
+ if(['list_owner_groups','list_pending_group_reviews','prepare_private_group_review'].includes(name)&&(chatType!=='p2p'||scheduled||senderType!=='user'||!owner))throw Error('仅本人私聊可准备群消息');
  if(['verify_created_document_privacy','get_pending_document_creation'].includes(name)&&(scheduled||senderType!=='user'||(chatType==='group'?!['owner','admin'].includes(role):!owner)))throw Error('只有所有者或群管理员可以核验新建文档');
  if(name==='update_group_profile'&&(senderType!=='user'||!['owner','admin'].includes(role)))throw Error('只有群所有者或管理员可以更新群配置');
  const skills=chatType==='group'?allowedGroupSkills(config,appId,chatId):undefined;
