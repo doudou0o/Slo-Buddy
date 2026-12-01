@@ -13,6 +13,7 @@ import {VoiceOutput} from './voice.mjs';
 import {createGroupReviewQueue} from './group-review.mjs';
 import {inspectReviewImage} from './review-image-file.mjs';
 import {authorizeTool} from './tool-authorization.mjs';
+import {authorizeRecurringReminder,verifyRecurringMembers} from './reminders.mjs';
 import {scheduledAction} from './chat-schedules.mjs';
 import {readOwnerReviewSource} from './group-owner-sources.mjs';
 import {CompanionshipStore} from './companionship-store.mjs';
@@ -102,6 +103,7 @@ const scheduler=new Scheduler({dir:privateDir,getJobs:()=>[...loadConfig().sched
  if(job.type==='companionship-internal'){await companionship.tick();return {reason:'主动相处检查完成'};}
  const a=apps.get(job.app);if(!a||!knownChat(a,job.chatId))throw Error('目标须为已授权、已有对话的应用与会话');
  if(job.chatSchedule&&!a.store.data.users.includes(job.chatSchedule.senderId))throw Error('任务创建者已无所有者授权');
+ const authorizeRecurring=()=>authorizeRecurringReminder(job,{config:loadConfig(),store:a.store.data});if(job.reminder?.recurring){authorizeRecurring();await verifyRecurringMembers(job,{api:a.api,authorize:authorizeRecurring});}
  if(job.topicId)scheduledApi(a,job);
  if(job.type==='group-daily'){
   const authorize=()=>authorizeGroupDaily(job,{app:a,apps,config:loadConfig()});
@@ -114,7 +116,7 @@ const scheduler=new Scheduler({dir:privateDir,getJobs:()=>[...loadConfig().sched
  let result=job.prompt;
  if(job.type==='agent'){const generated=await runScheduledAgent(job,{app:a,memory,memoryRequests,config:loadConfig(),serial});if(!generated.send)return {sent:false,reason:'任务条件未满足，保持静默'};result=generated.text;}
  if(result?.silent&&job.mentions?.length)await sendMention(job.app,job.chatId,job.mentions,'定时任务「'+(job.name||job.id)+'」的结果请查看上方消息。');
- if(!result?.silent){if(job.mentions?.length)await sendMention(job.app,job.chatId,job.mentions,result,job.topicId||'');else await a.send(job.chatId,result,crypto.randomUUID(),job.topicId?{replyToMessageId:a.store.data.topics?.[job.topicId]?.rootMessageId}:{});}
+ if(!result?.silent){if(job.reminder?.recurring)authorizeRecurring();if(job.mentions?.length)await sendMention(job.app,job.chatId,job.mentions,result,job.topicId||'');else await a.send(job.chatId,result,crypto.randomUUID(),job.topicId?{replyToMessageId:a.store.data.topics?.[job.topicId]?.rootMessageId}:{});}
 }});scheduler.start();
 async function manageApp(id,action){
  const config=loadConfig(),a=config.apps.find(x=>x.id===id);if(!a)throw Error('应用不存在');if(connecting.has(id))throw Error('应用正在连接，请稍后查看状态');

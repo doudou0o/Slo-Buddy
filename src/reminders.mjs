@@ -1,15 +1,38 @@
 import crypto from 'node:crypto';
-export function reminderAction({context,action,args={},load,save,state={},now=new Date()}){
+import {CronExpressionParser} from 'cron-parser';
+import {authorizeTool} from './tool-authorization.mjs';
+import {mentionTargets} from './mentions.mjs';
+export function authorizeRecurringReminder(job,{config,store}){
+ if(job?.reminder?.recurring!==true)return true;
+ const current=config.schedules?.find(x=>x.id===job.id);if(!current?.enabled||JSON.stringify(current)!==JSON.stringify(job)||!config.apps?.some(a=>a.id===job.app&&a.enabled)||!store.groups?.includes(job.chatId))throw Error('周期提醒的任务或群授权已变化');
+ const senderId=job.reminder.senderId,owner=store.users?.includes(senderId)===true;authorizeTool(config,{appId:job.app,chatId:job.chatId,chatType:'group',senderId,senderType:'user',owner,scheduled:false},'create_recurring_reminder');
+ if(job.topicId&&store.topics?.[job.topicId]?.chatId!==job.chatId)throw Error('周期提醒的话题已失效');const targets=mentionTargets(store,job.chatId);if((job.mentions||[]).some(id=>!targets.some(t=>t.id===id&&t.type==='user')))throw Error('周期提醒的提及对象已变化');return true;
+}
+export async function verifyRecurringMembers(job,{api,authorize}){
+ if(job?.reminder?.recurring!==true)return true;const required=new Set([job.reminder.senderId,...(job.mentions||[])]),seen=new Set();let token='';
+ for(let page=0;page<100;page++){authorize();const q=new URLSearchParams({member_id_type:'open_id',page_size:'100',...(token?{page_token:token}:{})}),data=await api.request('/im/v1/chats/'+encodeURIComponent(job.chatId)+'/members?'+q);if(!Array.isArray(data.items)||typeof data.has_more!=='boolean')throw Error('无法核验周期提醒的群成员');for(const m of data.items)if(m?.member_id_type==='open_id'&&typeof m.member_id==='string')required.delete(m.member_id);if(!required.size){authorize();return true}if(!data.has_more)break;const next=data.page_token;if(typeof next!=='string'||!next||seen.has(next))throw Error('无法完整核验周期提醒的群成员');seen.add(next);token=next;}
+ throw Error('周期提醒创建者或提及对象不再是本群成员');
+}
+export function reminderAction({context,action,args={},load,save,state={},targets=[],now=new Date()}){
  const {scope,senderId,senderType,sourceId}=context;
  if(!senderId||senderType==='bot')throw Error('定时提醒仅向当前真人用户开放');
  const config=load();
  const scoped=j=>j.reminder&&j.app===scope.app&&j.chatId===scope.chat&&(j.topicId||'')===(scope.topic||'')&&j.reminder.senderId===senderId;
- const describe=j=>({id:j.id,text:j.prompt,run_at:j.runAt,timezone:j.timezone,status:!j.enabled?'cancelled':state[j.id]?.status||'pending',topic_id:j.topicId||''});
+ const describe=j=>({id:j.id,text:j.prompt,run_at:j.runAt,...(j.reminder?.recurring?{cron:j.cron,next_at:state[j.id]?.nextAt||null,mentions:j.mentions||[]}:{}),timezone:j.timezone,status:!j.enabled?'cancelled':state[j.id]?.status||'pending',topic_id:j.topicId||''});
  if(action==='list')return {now:now.toISOString(),timezone:'Asia/Shanghai',reminders:config.schedules.filter(scoped).map(describe).slice(-100)};
  if(action==='cancel'){
   const j=config.schedules.find(j=>j.id===args.id&&scoped(j));if(!j)throw Error('提醒不存在或不属于你在当前会话/话题的提醒');
-  if(state[j.id]?.onceClaimed||['running','completed','failed','skipped','interrupted'].includes(state[j.id]?.status))throw Error('提醒已开始处理或结束，不能取消');
+  if(j.reminder?.recurring?state[j.id]?.status==='running':state[j.id]?.onceClaimed||['running','completed','failed','skipped','interrupted'].includes(state[j.id]?.status))throw Error('提醒已开始处理或结束，不能取消');
   j.enabled=false;save(config);return {cancelled:true,...describe(j)};
+ }
+ if(action==='createRecurring'){
+  if(scope.type!=='group'||context.recurringAllowed!==true||context.scheduled||senderType!=='user'||typeof sourceId!=='string'||!sourceId)throw Error('本群未授权成员周期提醒');
+  const text=String(args.text||'').trim(),cron=args.cron,tz=args.timezone,mentions=args.mentions||[];if(!text||text.length>1000||/<\/?at\b|@_user_/i.test(text)||typeof cron!=='string'||cron.trim().split(/\s+/).length!==5||typeof tz!=='string'||!tz)throw Error('周期提醒内容、时间或时区无效');
+  new Intl.DateTimeFormat('en',{timeZone:tz}).format(now);const it=CronExpressionParser.parse(cron,{tz,currentDate:now});const next=it.next().toDate();let previous=next;for(let i=0;i<100;i++){const following=it.next().toDate();if(following-previous<300000)throw Error('周期提醒最小间隔为5分钟');previous=following;}
+  if(!Array.isArray(mentions)||mentions.length>10||new Set(mentions).size!==mentions.length||mentions.some(id=>typeof id!=='string'||!/^ou_[A-Za-z0-9]+$/.test(id)||!targets.some(t=>t.id===id&&t.type==='user')))throw Error('提及对象须为本群已识别的真人');
+  const signature=JSON.stringify([text,cron,tz,mentions]),duplicate=config.schedules.find(j=>scoped(j)&&j.enabled&&j.reminder?.recurring&&j.reminder.sourceId===sourceId&&j.reminder.signature===signature);if(duplicate)return {created:true,existing:true,...describe(duplicate),next_at:next.toISOString()};
+  if(config.schedules.filter(j=>scoped(j)&&j.enabled&&!state[j.id]?.onceClaimed).length>=20)throw Error('当前会话最多保留20条待执行提醒');
+  const j={id:'reminder-'+crypto.randomUUID(),name:'提醒：'+text.slice(0,40),enabled:true,type:'message',app:scope.app,chatId:scope.chat,topicId:scope.topic||'',cron,timezone:tz,prompt:text,mentions,reminder:{senderId,sourceId,createdAt:now.toISOString(),recurring:true,signature}};config.schedules.push(j);save(config);return {created:true,...describe(j),next_at:next.toISOString(),offline_policy:'服务需在线；错过超过5分钟的周期不补发。'};
  }
  if(action!=='create')throw Error('未知提醒操作');
  const text=String(args.text||'').trim();if(!text||text.length>1000)throw Error('提醒内容须为1至1000字');
