@@ -8,8 +8,13 @@ export function authorizeRecurringReminder(job,{config,store}){
  const senderId=job.reminder.senderId,owner=store.users?.includes(senderId)===true;authorizeTool(config,{appId:job.app,chatId:job.chatId,chatType:'group',senderId,senderType:'user',owner,scheduled:false},'create_recurring_reminder');
  if(job.topicId&&store.topics?.[job.topicId]?.chatId!==job.chatId)throw Error('周期提醒的话题已失效');const targets=mentionTargets(store,job.chatId);if((job.mentions||[]).some(id=>!targets.some(t=>t.id===id&&t.type==='user')))throw Error('周期提醒的提及对象已变化');return true;
 }
+export function authorizeMigratedGroupReminder(job,{config,store}){
+ if(job?.migrationGuard===undefined)return true;const guard=job.migrationGuard,current=config.schedules?.find(x=>x.id===job.id),group=config.groupAccess?.find(g=>g.app===job.app&&g.chat===job.chatId);
+ if(guard?.type!=='group-reminder'||typeof guard.ownerId!=='string'||!current?.enabled||JSON.stringify(current)!==JSON.stringify(job)||!config.apps?.some(a=>a.id===job.app&&a.enabled)||!store.groups?.includes(job.chatId)||!store.users?.includes(guard.ownerId)||!group?.admins?.includes(guard.ownerId)||(Array.isArray(group?.skills)&&!group.skills.includes('reminders')))throw Error('迁移群提醒的任务、群或所有者授权已变化');
+ if(job.topicId&&store.topics?.[job.topicId]?.chatId!==job.chatId)throw Error('迁移群提醒的话题已失效');const targets=mentionTargets(store,job.chatId);if((job.mentions||[]).some(id=>!targets.some(t=>t.id===id&&t.type==='user')))throw Error('迁移群提醒的提及对象已变化');return true;
+}
 export async function verifyRecurringMembers(job,{api,authorize}){
- if(job?.reminder?.recurring!==true)return true;const required=new Set([job.reminder.senderId,...(job.mentions||[])]),seen=new Set();let token='';
+ if(job?.reminder?.recurring!==true&&job?.migrationGuard?.type!=='group-reminder')return true;const required=new Set([job.reminder?.recurring?job.reminder.senderId:job.migrationGuard.ownerId,...(job.mentions||[])]),seen=new Set();let token='';
  for(let page=0;page<100;page++){authorize();const q=new URLSearchParams({member_id_type:'open_id',page_size:'100',...(token?{page_token:token}:{})}),data=await api.request('/im/v1/chats/'+encodeURIComponent(job.chatId)+'/members?'+q);if(!Array.isArray(data.items)||typeof data.has_more!=='boolean')throw Error('无法核验周期提醒的群成员');for(const m of data.items)if(m?.member_id_type==='open_id'&&typeof m.member_id==='string')required.delete(m.member_id);if(!required.size){authorize();return true}if(!data.has_more)break;const next=data.page_token;if(typeof next!=='string'||!next||seen.has(next))throw Error('无法完整核验周期提醒的群成员');seen.add(next);token=next;}
  throw Error('周期提醒创建者或提及对象不再是本群成员');
 }

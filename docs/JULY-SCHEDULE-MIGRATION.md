@@ -34,4 +34,4 @@ node scripts/prepare-july-schedules.mjs verify /absolute/private/new-bundle
 
 读取飞书历史页时，短暂 DNS、连接错误及指定的服务端临时错误最多重试两次，每次重试前复核群授权；非临时错误不重试。这里仅重试只读请求，不自动重复发送消息或重放未知结果的写入；分页仍未完整取得时不会写日报。
 
-对于旧版个性化群提醒，可在输入 JSON 中按旧任务 ID 提供 `reminderMappings`：包含上次预览提供的 `sourceDigest`（填写为 `expectedSourceDigest`）、原 `app`、`chatId`、不含原生 at 标签的 `prompt`，以及属于该群、已在目标状态中识别的人类成员 `mentions`。工具校验旧任务类型、来源、摘要、应用、群和成员；转换后的任务仍禁用，原 cron 与时区不变。正文和身份只存本地输入与输出，不应提交公开仓库。原生提及、实际投递、去重和精确时间窗口仍须在目标环境验收。
+对于旧版个性化群提醒，可在输入 JSON 中按旧任务 ID 提供 `reminderMappings`：包含上次预览提供的 `sourceDigest`（填写为 `expectedSourceDigest`）、原 `app`、`chatId`、该群已配对且列为管理员的 `ownerId`、不含原生 at 标签的 `prompt`，以及属于该群、已在目标状态中识别的人类成员 `mentions`。工具校验旧任务类型、来源、摘要、应用、群和成员；转换后的任务仍禁用，原 cron 与时区不变。将来每次投递前重新验证应用、群、所有者、提醒技能及已识别真人，并实时查询创建者和提及者仍在群内；无法验证则本次不发。正文和身份只存本地输入与输出，不应提交公开仓库。原生提及、实际投递、去重和精确时间窗口仍须在目标环境验收。
