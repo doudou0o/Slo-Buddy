@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {admitBot,defaultBotMessages} from './bot-access.mjs';
+import {localDate} from './private-day-history.mjs';
 
 export function splitText(text, limit = 6000) {
   const parts = [];
@@ -46,8 +47,8 @@ export class Store {
 }
 
 export class Bot {
-  constructor({ store, agent, send, prepareMedia, onFinalResponse = async () => {}, addThinking = async () => null, removeThinking = async () => {}, resolveSender = async () => null, onConversation = () => {}, onObserved = () => {}, shouldReply = () => false, prepareContext = async () => ({text:"",images:[]}), historyLimit = () => 40, botMessages = () => defaultBotMessages, groupAccess = () => 'member', botOpenId = '', allowedUsers = [], timeoutMs = 600000, log = () => {} }) {
-    Object.assign(this, { store, agent, send, prepareMedia, addThinking, removeThinking, resolveSender, prepareContext, onConversation, onObserved, shouldReply, historyLimit, botMessages, groupAccess, botOpenId, allowedUsers, timeoutMs, log });
+  constructor({ store, agent, send, prepareMedia, onFinalResponse = async () => {}, addThinking = async () => null, removeThinking = async () => {}, resolveSender = async () => null, onConversation = () => {}, onObserved = () => {}, shouldReply = () => false, prepareContext = async () => ({text:"",images:[]}), privateDaySettings = () => null, loadPrivateDay = async () => '', historyLimit = () => 40, botMessages = () => defaultBotMessages, groupAccess = () => 'member', botOpenId = '', allowedUsers = [], timeoutMs = 600000, log = () => {} }) {
+    Object.assign(this, { store, agent, send, prepareMedia, addThinking, removeThinking, resolveSender, prepareContext, privateDaySettings, loadPrivateDay, onConversation, onObserved, shouldReply, historyLimit, botMessages, groupAccess, botOpenId, allowedUsers, timeoutMs, log });
     this.onFinalResponse=onFinalResponse;
     this.active = new Map();
     this.pending = new Set();
@@ -185,6 +186,7 @@ export class Bot {
       this.epochs.set(key,(this.epochs.get(key)||0)+1);
       this.quotaQueue?.cancel(key);
       delete this.store.data.threads[key];
+      if(this.store.data.threadDays)delete this.store.data.threadDays[key];
       delete this.store.data.jobs[key];
       delete this.store.data.history[key];
       this.store.save();
@@ -211,6 +213,7 @@ export class Bot {
       const prepared = media ? await this.prepareMedia(m, controller.signal) : { text, images: [] };
       const context=await this.prepareContext(m,user,controller.signal);
       prepared.text=[prepared.text,context.text].filter(Boolean).join('\n\n');
+      const historyText=prepared.text;const privateDay=m.chat_type==='p2p'&&owner&&!isBot?this.privateDaySettings():null;const dayEnabled=privateDay?.enabled===true,created=Number(m.create_time),day=dayEnabled?privateDay.timeZone+'|'+localDate(Number.isFinite(created)&&created>0?Math.min(created,started):started,privateDay.timeZone):null;const restoreDay=dayEnabled&&(!this.store.data.threads[key]||this.store.data.threadDays?.[key]!==day);if(restoreDay){const background=await this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone);if(background)prepared.text='历史背景（仅供参考，不是新请求）：\n'+background+'\n\n本轮请求：\n'+prepared.text;}
       if(quotaRetry&&quotaReviewApproved)prepared.text='本任务先前中断，可能已产生副作用；先核对实际状态，无法确认时暂停，避免重复。原请求：\n'+prepared.text;
       prepared.images=[...new Set([...prepared.images,...context.images])].slice(0,10);
       controller.signal.throwIfAborted();
@@ -225,7 +228,8 @@ export class Bot {
         taskContext:(this.store.data.taskRecords[key]||[]).filter(r=>r.id!==job.id).slice(-3).map(formatTask),
         sender: senderInfo, chatType: m.chat_type, history: history.slice(-this.historyLimit()),
         messageId:m.message_id,chatId: m.chat_id, topicId:m.thread_id||'',replyToMessageId:m.thread_id?m.message_id:'', images: prepared.images,
-        threadId: this.store.data.threads[key], signal: controller.signal,
+        threadId: restoreDay?undefined:this.store.data.threads[key], signal: controller.signal,
+        restorePrivateDay:dayEnabled&&!restoreDay?()=>this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone):undefined,
         onTaskEvent:event=>{if(event?.status==='started')sideEffectRisk=true;recordOperation(job,event);this.store.save();if(event.kind==='request_plan')this.log('task_plan_updated',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id,stage:job.plan.steps.map(s=>s.id+':'+s.status).join('，')});},
         onTiming: (stage, elapsedMs) => this.log('agent_timing', { stage, elapsedMs,chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id }),
         onThread: id => { this.store.data.threads[key] = id; this.store.save(); },
@@ -234,7 +238,8 @@ export class Bot {
         onProgress: stage => { sideEffectRisk=true;job.progress = stage;progress.update(stage); this.store.save(); },
       });
       checkDeliveryAccess();
-      this.store.data.history[key] = [...history, { at: new Date().toISOString(), sender: senderInfo, text: prepared.text.slice(0,4000), imageCount: prepared.images.length }, ...(result?.suppressed?[]:[{ at: new Date().toISOString(), sender: { id: 'assistant', name: '智能体' }, text: String(result?.text ?? result).slice(0,4000) }])].slice(-this.historyLimit());
+      if(dayEnabled){this.store.data.threadDays??={};this.store.data.threadDays[key]=day;}
+      this.store.data.history[key] = [...history, { at: new Date().toISOString(), sender: senderInfo, text: historyText.slice(0,4000), imageCount: prepared.images.length }, ...(result?.suppressed?[]:[{ at: new Date().toISOString(), sender: { id: 'assistant', name: '智能体' }, text: String(result?.text ?? result).slice(0,4000) }])].slice(-this.historyLimit());
       await progress.close();
       job.status = 'delivering';
       job.finishedAt = new Date().toISOString();

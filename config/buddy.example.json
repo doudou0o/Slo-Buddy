@@ -155,7 +155,8 @@
     "mode": "local",
     "workingDirectory": "",
     "codexPath": "",
-    "contextFiles": []
+    "contextFiles": [],
+    "restoreDailyHistory": false
   },
   "groupAccessDefault": "owner",
   "groupAccess": [],
