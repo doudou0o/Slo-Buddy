@@ -58,11 +58,12 @@ export function createAgent(appId='main',brokerToken='',dependencies={}) {
  }};
 }
 
-export async function collectResponse(events, { finalOnly = false, onThread = () => {}, onProgress = () => {}, onSideEffectRisk = () => {}, onTiming = () => {}, started = Date.now() } = {}) {
+export async function collectResponse(events, { finalOnly = false, onThread = () => {}, onProgress = () => {}, onSideEffectRisk = () => {}, onEvent = () => {}, onTiming = () => {}, started = Date.now() } = {}) {
   const messages = [];
   let imageSent = false;let deliveryEnd=0;let cardSent=false,waitingUser=false;let plan=null;
   let mentionSent = false;let reviewPending=false;let completed=false;let reconnectNotice='';let toolFailed=false;
   for await (const event of events) {
+    onEvent(event);
     if(['item.started','item.completed'].includes(event.type)&&['command_execution','file_change','mcp_tool_call','web_search'].includes(event.item?.type))onSideEffectRisk();
     if (event.type === 'thread.started') { onThread(event.thread_id); onTiming('thread_started', Date.now() - started); }
     if (event.type === 'item.started') {
