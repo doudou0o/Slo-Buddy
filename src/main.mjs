@@ -37,13 +37,13 @@ import {prepareMessageContext} from './message-context.mjs';
 import {loadPrivateDay} from './private-day-history.mjs';
 import {resolveTimeZone} from './time-zone.mjs';
 import {TaskPool} from './task-pool.mjs';
+import {acquireServiceLock} from './service-lock.mjs';
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';import * as lark from '@larksuiteoapi/node-sdk';
 import {root,loadConfig,saveConfig,credentials} from './config.mjs';import {Store,Bot} from './core.mjs';import {Feishu} from './feishu.mjs';import {createAgent} from './agent.mjs';import {Scheduler} from './scheduler.mjs';import {startCenter} from './center.mjs';
 import {prepareMention,mentionTargets,verifiedNativeMentions} from './mentions.mjs';
 const brokerToken=crypto.randomBytes(32).toString('hex');
 process.chdir(root);const privateDir=path.join(root,'.private');fs.mkdirSync(privateDir,{recursive:true,mode:0o700});
-const lock=path.join(privateDir,'service.lock');if(fs.existsSync(lock)){const pid=Number(fs.readFileSync(lock));try{process.kill(pid,0);throw Error('服务已运行');}catch(e){if(e.code!=='ESRCH')throw e;}}
-fs.writeFileSync(lock,String(process.pid),{mode:0o600});process.on('exit',()=>{try{if(Number(fs.readFileSync(lock))===process.pid)fs.unlinkSync(lock);}catch{}});
+const releaseServiceLock=acquireServiceLock(path.join(privateDir,'service.lock'));process.on('exit',releaseServiceLock);
 const browsers=new BrowserManager(root,{getChannel:()=>loadConfig().browser?.channel||'chromium'});
 const memory=new LocalMemory(path.join(privateDir,'slo-memory.sqlite'));const memoryTasks=new Set();const memoryRequests=new Map();
 const apps=new Map();const connecting=new Set();const pool=new TaskPool(3);const serial=(key,fn,signal)=>pool.run(key,fn,signal);

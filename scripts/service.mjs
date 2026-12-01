@@ -13,19 +13,14 @@ const run = args => spawnSync('/bin/launchctl', args, { encoding: 'utf8' });
 if (action === 'status') {
   const result = run(['print', `${domain}/${label}`]);
   console.log(result.status === 0 ? result.stdout.split('\n').filter(line => /state =|pid =|last exit code/.test(line)).join('\n') : 'EverBuddy 后台服务尚未加载。');
+  if(result.status!==0&&fs.existsSync(path.join(root,'.private/service.lock')))console.log('服务锁仍存在；请核实是否有前台服务或异常退出遗留的锁。');
 } else if (action === 'stop') {
   const result = run(['bootout', domain, plist]);
   console.log(result.status === 0 ? 'EverBuddy 后台服务已停止。' : '服务未加载或停止失败。');
 } else if (action === 'install') {
 
   const lock = path.join(root, '.private/service.lock');
-  if (fs.existsSync(lock)) {
-    const pid = Number(fs.readFileSync(lock, 'utf8'));
-    if (Number.isInteger(pid) && pid > 1) {
-      try { process.kill(pid, 0); throw new Error('请先停止正在运行的前台 EverBuddy，再安装后台服务。'); }
-      catch (error) { if (error.code !== 'ESRCH') throw error; }
-    }
-  }
+  if (fs.existsSync(lock)) throw new Error('服务锁已存在。请先确认没有服务运行；若为异常退出的遗留锁，核实后手动清理。');
   const xml = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const logs = path.join(root, 'logs');
   fs.mkdirSync(logs, { recursive: true, mode: 0o700 });
