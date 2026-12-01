@@ -84,7 +84,7 @@ node scripts/state-backup.mjs restore /absolute/path/to/new-backup /absolute/pat
 
 仓库包含 GitHub Actions CI：提交和 PR 在 GitHub 托管的 Linux 环境安装 Node 22 依赖、安装 Chromium、运行测试并检查源码打包。CI 不连接飞书、不需要个人凭证，也不发布或部署；首次推送后须在仓库的 Actions 页面确认实际运行结果，配置存在本身不代表检查通过。跨仓库 PR 的工作流是否需要维护者批准取决于仓库设置。Linux CI 不能代替本机 macOS 上的安装、系统凭证和生产迁移验收。
 
-本版是本地 Git 仓库与源码发布包，不会自动推送到 GitHub，也不会发布到 npm。仓库保留当前项目既有的 package 元数据；对外开源前请由维护者明确许可证、支持范围和第三方服务使用条件。
+本版是本地 Git 仓库与源码发布包，不会自动推送到 GitHub，也不会发布到 npm。上游原有的 package 元数据显示 `ISC`，但仓库中尚无独立许可证文件，双方尚未确认适用的许可证；不能把这个元数据当作双方已完成授权核对。对外发布前请由维护者明确许可证、相关代码授权、支持范围和第三方服务使用条件。
 
 ## 定向分发时附带指定背景知识
 
