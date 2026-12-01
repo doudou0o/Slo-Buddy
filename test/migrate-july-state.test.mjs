@@ -14,3 +14,12 @@ test('rejects a source file symlink and malformed state before writing a destina
 });
 
 test('verification detects changes to the migrated state',t=>{const x=fixture(t);migrateJulyState(x);const file=path.join(x.destination,'.private/main/state.json');fs.appendFileSync(file,' ');assert.throws(()=>verifyJulyState(x.destination),/校验失败/)});
+
+test('refuses a database with an uncheckpointed WAL instead of silently dropping it',t=>{
+ const x=fixture(t),wal=path.join(x.sourceRoot,'.private/slo-memory.sqlite-wal');fs.writeFileSync(wal,'uncheckpointed writes');
+ assert.throws(()=>migrateJulyState(x),/WAL/);assert.equal(fs.existsSync(x.destination),false);
+ fs.unlinkSync(wal);fs.writeFileSync(path.join(x.sourceRoot,'.private/slo-memory.sqlite-journal'),'unrecovered rollback');assert.throws(()=>migrateJulyState(x),/回滚日志/);assert.equal(fs.existsSync(x.destination),false);
+});
+test('verification rejects a WAL created alongside an otherwise unchanged target database',t=>{
+ const x=fixture(t);migrateJulyState(x);fs.writeFileSync(path.join(x.destination,'.private/slo-memory.sqlite-wal'),'pending');assert.throws(()=>verifyJulyState(x.destination),/WAL/);
+});
