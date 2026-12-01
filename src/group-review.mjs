@@ -12,11 +12,22 @@ export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,
  const privateOwner=ctx=>ctx?.scope?.app===app&&ctx.scope.type==='private'&&ctx.owner===true&&ctx.senderType==='user'&&typeof ctx.senderId==='string'&&privateChatFor(ctx.senderId)===ctx.scope.chat;
  function validateDraft(d){if(!d||d.fingerprint!==fingerprint(d))throw Error('审核稿或目标已变化，请重新提交');}
  return {
-  async prepare(ctx,{content,provenance=null}){
+  async prepareFromPrivate(ctx,{group,content,stillValid=()=>true}){
+   if(!privateOwner(ctx)||ctx.scheduled||!ctx.sourceId)throw Error('仅本人私聊可提交群消息审核');
+   if(typeof group!=='string'||!group||!Array.isArray(store.data.groups)||!store.data.groups.includes(group))throw Error('目标群未登记');
+   const request=String(ctx.originalText||'');let label;try{label=await groupLabelFor(group)}catch{}label=String(label||'').trim();
+   const explicitId=/^oc_[A-Za-z0-9]+$/.test(group)&&request.includes(group);
+   if(!label||(!request.includes(label)&&!explicitId)||!/(发|发送|转告|告诉)/.test(request)||/(不要发|别发|不发送|暂不发)/.test(request))throw Error('请明确指定目标群并要求发送');
+   if(!explicitId){const labels=await Promise.all(store.data.groups.map(async id=>{try{return String(await groupLabelFor(id)||'').trim()}catch{return ''}}));if(labels.some(x=>!x)||labels.filter(x=>x===label).length!==1)throw Error('群名称不明确，请使用群标识');}
+   if(typeof content!=='string'||!content.trim()||!request.includes(content))throw Error('请明确提供要发送的原文');
+   if(!privateOwner(ctx)||!stillValid())throw Error('本人私聊授权或请求已变化');
+   return this.prepare({scope:{app,chat:group,type:'group',topic:''},owner:true,senderType:'user',senderId:ctx.senderId,sourceId:ctx.sourceId},{content,stillValid});
+  },
+  async prepare(ctx,{content,provenance=null,stillValid=()=>true}){
    if(!groupOwner(ctx))throw Error('仅已授权的群所有者可以提交审核');if(typeof content!=='string'||!content.trim()||content.length>12000||unsafe(content))throw Error('审核内容无效或疑似含凭证');const privateChat=privateChatFor(ctx.senderId);if(!privateChat)throw Error('尚无已验证的本人私聊，请先通过此应用发送一条私聊消息');
    if(provenance!==null&&(!provenance||typeof provenance.name!=='string'||!/^[a-f0-9]{64}$/.test(provenance.version||'')||authorizeProvenance({group:ctx.scope.chat,provenance})!==true))throw Error('本人资料授权已变化');
    const id=digest([app,ctx.scope.chat,ctx.scope.topic||'',ctx.sourceId]).slice(0,16).toUpperCase(),all=reviews();if(Object.hasOwn(all,id))throw Error('此请求已处理或状态未确认，请勿重复提交');
-   let resolvedLabel;try{resolvedLabel=await groupLabelFor(ctx.scope.chat)}catch{}const groupLabel=String(resolvedLabel||ctx.scope.chat).replace(/[<>\r\n]/g,' ').slice(0,100);if(!groupOwner(ctx)||privateChatFor(ctx.senderId)!==privateChat||(provenance&&authorizeProvenance({group:ctx.scope.chat,provenance})!==true))throw Error('群或本人资料授权已变化');if(Object.hasOwn(all,id))throw Error('此请求已处理或状态未确认，请勿重复提交');const d={id,app,owner:ctx.senderId,privateChat,group:ctx.scope.chat,topic:ctx.scope.topic||'',sourceId:ctx.sourceId,content,createdAt:now(),status:'preview_sending',provenance};d.fingerprint=fingerprint(d);all[id]=d;store.save();
+   let resolvedLabel;try{resolvedLabel=await groupLabelFor(ctx.scope.chat)}catch{}const groupLabel=String(resolvedLabel||ctx.scope.chat).replace(/[<>\r\n]/g,' ').slice(0,100);if(!stillValid()||!groupOwner(ctx)||privateChatFor(ctx.senderId)!==privateChat||(provenance&&authorizeProvenance({group:ctx.scope.chat,provenance})!==true))throw Error('群或本人资料授权已变化');if(Object.hasOwn(all,id))throw Error('此请求已处理或状态未确认，请勿重复提交');const d={id,app,owner:ctx.senderId,privateChat,group:ctx.scope.chat,topic:ctx.scope.topic||'',sourceId:ctx.sourceId,content,createdAt:now(),status:'preview_sending',provenance};d.fingerprint=fingerprint(d);all[id]=d;store.save();
    try{const receipt=await sendPrivate(privateChat,`待审核的群消息 · 目标：${groupLabel}（群标识 ${String(ctx.scope.chat).replace(/[<>\r\n]/g,' ')}；审核编号 ${id}）：\n\n${content}\n\n如确认发送，请回复：确认发送 ${id}`,id);validateDraft(reviews()[id]);if(!receipt?.message_id||receipt.deliveryVerified!==true)throw Error('预览回执未验证');reviews()[id].status='pending';store.save();return {reviewPending:true,id};}catch{reviews()[id].status='uncertain';store.save();throw Error('私聊审核稿发送状态未确认，请先核对，勿重复提交');}
   },
   list(ctx){if(!privateOwner(ctx))throw Error('仅本人私聊可查看审核');return Object.values(reviews()).filter(d=>d.app===app&&d.owner===ctx.senderId&&d.privateChat===ctx.scope.chat&&d.status==='pending'&&now()-d.createdAt<=86400000).map(d=>({id:d.id,group:d.group,createdAt:d.createdAt}));},

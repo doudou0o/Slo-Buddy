@@ -10,6 +10,7 @@ export function authorizeTool(config,context,name,args={}){
  if(['list_group_local_skills','read_group_local_skill','list_group_skill_scripts','run_group_skill_script'].includes(name)&&(chatType!=='group'||scheduled))throw Error('仅当前群可读取已授权 Skill');
  if(['get_group_profile','update_group_profile'].includes(name)&&(chatType!=='group'||scheduled))throw Error('仅当前群可管理群配置');
  if(['prepare_group_review','prepare_owner_source_review'].includes(name)&&(chatType!=='group'||scheduled||senderType!=='user'||!owner||role!=='owner'))throw Error('仅本群所有者可以请求私聊审核');
+ if(['list_owner_groups','prepare_private_group_review'].includes(name)&&(chatType!=='p2p'||scheduled||senderType!=='user'||!owner))throw Error('仅本人私聊可准备群消息');
  if(['verify_created_document_privacy','get_pending_document_creation'].includes(name)&&(scheduled||senderType!=='user'||(chatType==='group'?!['owner','admin'].includes(role):!owner)))throw Error('只有所有者或群管理员可以核验新建文档');
  if(name==='update_group_profile'&&(senderType!=='user'||!['owner','admin'].includes(role)))throw Error('只有群所有者或管理员可以更新群配置');
  const skills=chatType==='group'?allowedGroupSkills(config,appId,chatId):undefined;
