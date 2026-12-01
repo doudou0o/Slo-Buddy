@@ -23,3 +23,5 @@ test('refuses a database with an uncheckpointed WAL instead of silently dropping
 test('verification rejects a WAL created alongside an otherwise unchanged target database',t=>{
  const x=fixture(t);migrateJulyState(x);fs.writeFileSync(path.join(x.destination,'.private/slo-memory.sqlite-wal'),'pending');assert.throws(()=>verifyJulyState(x.destination),/WAL/);
 });
+test('accepts a paired legacy store before its first group or chat history',t=>{const x=fixture(t),file=path.join(x.sourceRoot,'.private/main/state.json'),state=JSON.parse(fs.readFileSync(file));delete state.history;delete state.groups;fs.writeFileSync(file,JSON.stringify(state));migrateJulyState(x);const out=JSON.parse(fs.readFileSync(path.join(x.destination,'.private/main/state.json')));assert.deepEqual(out.history,{});assert.deepEqual(out.groups,[]);});
+test('does not reinterpret malformed history as an empty legacy store',t=>{const x=fixture(t),file=path.join(x.sourceRoot,'.private/main/state.json'),state=JSON.parse(fs.readFileSync(file));state.history=[];fs.writeFileSync(file,JSON.stringify(state));assert.throws(()=>migrateJulyState(x),/结构不兼容/);assert.equal(fs.existsSync(x.destination),false);});
