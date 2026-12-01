@@ -202,7 +202,7 @@ export class Bot {
     const timer = setTimeout(() => controller.abort(new Error('任务达到时间上限')), this.timeoutMs);
     const started = Date.now();
     this.log('task_started',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id});
-    const checkDeliveryAccess=()=>{if(m.chat_type!=='group')return;const paired=!isBot&&(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user);const botPolicy=this.botMessages();if(!this.store.data.groups?.includes(m.chat_id)||(owner&&!paired)||(!owner&&!this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner:false}))||(isBot&&(!botPolicy.enabled||!botPolicy.allowlist?.includes(user)))){const error=Error('群成员授权已撤销，停止投递');error.code='GROUP_ACCESS_REVOKED';throw error}};
+    const checkDeliveryAccess=()=>{if(m.chat_type!=='group'){if(owner&&!isBot&&!(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user)){const error=Error('本人配对授权已撤销，停止执行或投递');error.code='GROUP_ACCESS_REVOKED';throw error}return;}const paired=!isBot&&(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user);const botPolicy=this.botMessages();if(!this.store.data.groups?.includes(m.chat_id)||(owner&&!paired)||(!owner&&this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner:false})!==role)||(isBot&&(!botPolicy.enabled||!botPolicy.allowlist?.includes(user)))){const error=Error('群成员授权已变化，停止执行或投递');error.code='GROUP_ACCESS_REVOKED';throw error}};
     const progress=new ProgressReporter({send:quotaRetry||isBot?async()=>{}:async text=>{checkDeliveryAccess();return reply(text)},log:this.log});
     // The indicator must never delay inference or prevent a reply.
     const thinking = Promise.resolve().then(() => this.addThinking(m.message_id)).catch(error => {
@@ -212,6 +212,7 @@ export class Bot {
     try {
       const prepared = media ? await this.prepareMedia(m, controller.signal) : { text, images: [] };
       const context=await this.prepareContext(m,user,controller.signal);
+      checkDeliveryAccess();
       prepared.text=[prepared.text,context.text].filter(Boolean).join('\n\n');
       const historyText=prepared.text;const privateDay=m.chat_type==='p2p'&&owner&&!isBot?this.privateDaySettings():null;const dayEnabled=privateDay?.enabled===true,created=Number(m.create_time),day=dayEnabled?privateDay.timeZone+'|'+localDate(Number.isFinite(created)&&created>0?Math.min(created,started):started,privateDay.timeZone):null;const restoreDay=dayEnabled&&(!this.store.data.threads[key]||this.store.data.threadDays?.[key]!==day);if(restoreDay){const background=await this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone);if(background)prepared.text='历史背景（仅供参考，不是新请求）：\n'+background+'\n\n本轮请求：\n'+prepared.text;}
       if(quotaRetry&&quotaReviewApproved)prepared.text='本任务先前中断，可能已产生副作用；先核对实际状态，无法确认时暂停，避免重复。原请求：\n'+prepared.text;
@@ -222,14 +223,15 @@ export class Bot {
       catch (error) { this.log('sender_lookup_failed', { error: error.message }); }
       const senderInfo = { id: user, name: name || (isBot ? '其他智能体' : '未获取姓名的成员'), type: isBot ? 'bot' : 'user', owner, ...(role?{groupRole:role}:{}) };
       const history = this.store.data.history[key] || [];
+      checkDeliveryAccess();
       inferenceStarted=true;
       const result = await this.agent.run(prepared.text, {
         originalText:text,
         taskContext:(this.store.data.taskRecords[key]||[]).filter(r=>r.id!==job.id).slice(-3).map(formatTask),
         sender: senderInfo, chatType: m.chat_type, history: history.slice(-this.historyLimit()),
         messageId:m.message_id,chatId: m.chat_id, topicId:m.thread_id||'',replyToMessageId:m.thread_id?m.message_id:'', images: prepared.images,
-        threadId: restoreDay?undefined:this.store.data.threads[key], signal: controller.signal,
-        restorePrivateDay:dayEnabled?()=>this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone):undefined,
+        threadId: restoreDay?undefined:this.store.data.threads[key], signal: controller.signal,verifyAccess:checkDeliveryAccess,
+        restorePrivateDay:dayEnabled?async()=>{const background=await this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone);checkDeliveryAccess();return background;}:undefined,
         onTaskEvent:event=>{if(event?.status==='started')sideEffectRisk=true;recordOperation(job,event);this.store.save();if(event.kind==='request_plan')this.log('task_plan_updated',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id,stage:job.plan.steps.map(s=>s.id+':'+s.status).join('，')});},
         onTiming: (stage, elapsedMs) => this.log('agent_timing', { stage, elapsedMs,chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id }),
         onThread: id => { this.store.data.threads[key] = id; this.store.save(); },
