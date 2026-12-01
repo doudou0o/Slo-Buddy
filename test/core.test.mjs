@@ -18,6 +18,11 @@ const event = (text, extra = {}) => ({ sender: { sender_type: 'user', sender_id:
   message: { chat_type: 'p2p', message_type: 'text', chat_id: 'chat', message_id: `m${++sequence}`, content: JSON.stringify({ text }), ...extra } });
 const drain = bot => Promise.all([...bot.pending]);
 
+test('paired owner can cancel a pending review from the verified private conversation',async t=>{
+ const {bot,store,sent}=fixture(t,async()=>{throw Error('must not run model')});store.data.users=['owner'];bot.appId='main';let cancelled;bot.groupReviews={cancel:(ctx,id)=>{cancelled={ctx,id}}};
+ const id='A'.repeat(16);bot.accept(event('取消审核 '+id));await drain(bot);assert.equal(cancelled.id,id);assert.equal(cancelled.ctx.scope.chat,'chat');assert.match(JSON.stringify(sent),/已取消/);
+});
+
 test('only owner mentions of this bot run in a group, group context stays separate', async t => {
   const calls = [];
   const { bot, store } = fixture(t, async (text, { threadId, onThread }) => {
