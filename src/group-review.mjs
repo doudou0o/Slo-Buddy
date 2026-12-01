@@ -26,7 +26,7 @@ export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,
    const request=String(ctx.originalText||'');let label;try{label=await groupLabelFor(group)}catch{}label=String(label||'').trim();
    const explicitId=/^oc_[A-Za-z0-9]+$/.test(group)&&request.includes(group);
    if(!label||(!request.includes(label)&&!explicitId)||!/(发|发送|转告|告诉)/.test(request)||/(不要发|别发|不发送|暂不发)/.test(request))throw Error('请明确指定目标群并要求发送');
-   if(!explicitId){const labels=await Promise.all(store.data.groups.map(async id=>{try{return String(await groupLabelFor(id)||'').trim()}catch{return ''}}));if(labels.some(x=>!x)||labels.filter(x=>x===label).length!==1)throw Error('群名称不明确，请使用群标识');}
+   if(!explicitId){const labels=await Promise.all(store.data.groups.map(async id=>{try{return String(await groupLabelFor(id)||'').trim()}catch{return ''}}));if(labels.some(x=>!x)||labels.filter(x=>request.includes(x)).length!==1||labels.filter(x=>x===label).length!==1)throw Error('群名称不明确，请使用群标识');}
    const asksDraft=/(整理|总结|概括|提炼|润色|改写|写一|生成)/.test(request);
    if(typeof content!=='string'||!content.trim()||(!request.includes(content)&&!asksDraft))throw Error('请明确提供要发送的原文或要求整理草稿');
    if(!privateOwner(ctx)||!stillValid())throw Error('本人私聊授权或请求已变化');
