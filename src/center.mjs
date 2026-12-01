@@ -95,7 +95,7 @@ export function startCenter({codexRecovery,browserAction,ownerReviewGenerate,own
     if(req.url==='/api/memory'){const memory=saveMemory(value);json({ok:true,updatedAt:memory.updatedAt,message:'知识已保存，下一次任务读取最新内容。'});return;}
     if(req.url==='/api/app'){if(!['connect','disconnect'].includes(value.action))throw Error('未知操作');await manageApp(value.id,value.action);json({ok:true,message:value.action==='connect'?'连接已启动，请查看状态及配对提示':'已断开'});return;}
     if(req.url==='/api/config'){saveConfig(value);json({ok:true,message:'已保存。人设、权限、任务即时生效；应用连接和端口调整需重启服务。'});return;}
-    if(req.url==='/api/run'){const job=loadConfig().schedules.find(j=>j.id===value.id);if(!job)throw Error('任务不存在');if(scheduler.active.has(job.id))throw Error('任务已在执行');if(scheduler.state[job.id]?.status==='migration_review')throw Error('迁移任务尚未核对');if(job.runAt&&scheduler.state[job.id]?.onceClaimed&&scheduler.state[job.id]?.migrationReviewedAt)throw Error('迁移的一次性任务已认领，不能重放');void scheduler.run(job,true);json({ok:true,message:'任务已提交，可查看执行记录'});return;}
+    if(req.url==='/api/run'){const job=loadConfig().schedules.find(j=>j.id===value.id);if(!job)throw Error('任务不存在');scheduler.assertRunnable(job,true);void scheduler.run(job,true).catch(e=>console.error('scheduler_manual',e.message));json({ok:true,message:'任务已提交，可查看执行记录'});return;}
    }
    json({error:'不存在'},404);
   }catch(e){json({error:e.message},400);}
