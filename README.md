@@ -81,6 +81,8 @@ Use the CLI installed with the project:
 
 The service expects your authentication file in the default Codex home and maintains isolated runtime copies. Your account must support the configured model; change the `model` field in `config/buddy.json` if necessary. Account usage limits still apply.
 
+For the paired owner's local private mode, EverBuddy prefers a configured Codex executable, then one on the service PATH, and falls back to the project-installed CLI. The fallback uses your local Codex configuration but may be a different CLI version; set an explicit path if you need a specific version.
+
 ### 3. Configure Feishu
 
 Create an application in the [Feishu Open Platform](https://open.feishu.cn/), enable its bot capability, and fill in the empty fields in:

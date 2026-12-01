@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { root } from '../src/agent.mjs';
+import {backgroundServicePath} from '../src/personal-runtime.mjs';
 
 if(process.platform!=='darwin')throw new Error('此守护脚本仅支持 macOS；其他系统请使用 npm start 并自行配置进程管理。');
 const label = 'local.slo-buddy';
@@ -31,7 +32,7 @@ if (action === 'status') {
 <key>Label</key><string>${label}</string>
 <key>ProgramArguments</key><array><string>${xml(process.execPath)}</string><string>${xml(path.join(root, 'src/main.mjs'))}</string></array>
 <key>WorkingDirectory</key><string>${xml(root)}</string>
-<key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(`${path.dirname(process.execPath)}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin`)}</string><key>HOME</key><string>${xml(os.homedir())}</string></dict>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>${xml(backgroundServicePath(process.env.PATH,os.homedir(),process.execPath))}</string><key>HOME</key><string>${xml(os.homedir())}</string></dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>30</integer>
 <key>StandardOutPath</key><string>${xml(path.join(logs, 'service.log'))}</string>
 <key>StandardErrorPath</key><string>${xml(path.join(logs, 'error.log'))}</string>
