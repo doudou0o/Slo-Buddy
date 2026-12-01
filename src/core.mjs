@@ -66,8 +66,8 @@ export class Bot {
       try{this.onObserved({message:m,sender});}catch(error){this.log('companionship_observe_failed',{error:error.message});}
     }
     if(m.chat_type==='group'&&sender.sender_type==='user'&&this.store.data.groups?.includes(m.chat_id)){
-      const policy=this.botMessages(),turn=this.store.data.botRounds?.[m.chat_id],mentions=m.mentions||[];
-      if(policy?.enabled&&turn?.count>=policy.maxRounds&&!(turn.humanResetIds||[]).includes(m.message_id)&&turn.humanResetId!==m.message_id&&mentions.some(x=>x.id?.open_id!==this.botOpenId&&policy.allowlist?.includes(x.id?.open_id))){
+      const policy=this.botMessages(),turn=this.store.data.botRounds?.[m.chat_id],mentions=m.mentions||[],created=Number(m.create_time);
+      if(policy?.enabled&&turn?.count>=policy.maxRounds&&Number.isFinite(created)&&created>0&&created+60000>turn.lastAt&&created<=Date.now()+60000&&!(turn.humanResetIds||[]).includes(m.message_id)&&turn.humanResetId!==m.message_id&&mentions.some(x=>x.id?.open_id!==this.botOpenId&&policy.allowlist?.includes(x.id?.open_id))){
         this.store.data.botRounds[m.chat_id]={count:0,lastAt:0,humanResetId:m.message_id,humanResetIds:[...(turn.humanResetIds||[]),m.message_id].slice(-100)};this.store.save();
       }
     }
