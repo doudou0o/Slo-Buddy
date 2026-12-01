@@ -35,3 +35,13 @@ node scripts/prepare-july-schedules.mjs verify /absolute/private/new-bundle
 读取飞书历史页时，短暂 DNS、连接错误及指定的服务端临时错误最多重试两次，每次重试前复核群授权；非临时错误不重试。这里仅重试只读请求，不自动重复发送消息或重放未知结果的写入；分页仍未完整取得时不会写日报。
 
 对于旧版个性化群提醒，可在输入 JSON 中按旧任务 ID 提供 `reminderMappings`：包含上次预览提供的 `sourceDigest`（填写为 `expectedSourceDigest`）、原 `app`、`chatId`、该群已配对且列为管理员的 `ownerId`、不含原生 at 标签的 `prompt`，以及属于该群、已在目标状态中识别的人类成员 `mentions`。工具校验旧任务类型、来源、摘要、应用、群和成员；转换后的任务仍禁用，原 cron 与时区不变。将来每次投递前重新验证应用、群、所有者、提醒技能及已识别真人，并实时查询创建者和提及者仍在群内；无法验证则本次不发。正文和身份只存本地输入与输出，不应提交公开仓库。原生提及、实际投递、去重和精确时间窗口仍须在目标环境验收。
+
+### 逐项核对后释放运行门禁
+
+迁移状态 `migration_review` 会阻止自动和手动执行，即使任务被误启用。先停止新服务，确认旧服务已经停止且不会恢复调度，逐项核实原任务、收件人、话题、权限、时区、触发时间和飞书实际投递记录，尤其检查状态不明的发送；未核实不得释放。对每个任务，在本地准备只含以下字段的私有 JSON：`configPath`、`schedulerPath`（均为绝对路径）、`id`、`jobDigest`、`stateDigest`、`confirmed: true`。两个摘要分别是当前禁用配置中该任务对象和 scheduler 中对应状态对象 `JSON.stringify` 后的 SHA-256 小写十六进制值。摘要与核对时看到的具体内容绑定，任何改动都必须重新核对。然后执行：
+
+```sh
+node scripts/prepare-july-schedules.mjs review /absolute/private/review.json /absolute/private/reviewed-scheduler.json
+```
+
+命令只输出一个新状态草案，不覆盖原文件、不启动任务或启用配置；原先一次性任务的认领状态保留。将草案与当前配置、单消费者切换和回退方案一起重新核验后，才由操作者在服务停止时安装，并逐项启用。核对标记不证明远端实际投递状态，也不能从不一致的实时快照推断迁移已完成。原 bundle 校验适用于未修改的待核对包；核对后的独立状态草案不是原 bundle。
