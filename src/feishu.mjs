@@ -170,10 +170,12 @@ export class Feishu {
     const form = new FormData();
     form.set(image ? 'image_type' : 'file_type', image ? 'message' : 'stream');
     if (!image) form.set('file_name', path.basename(file));
-    form.set(image ? 'image' : 'file', new Blob([fs.readFileSync(file)]), path.basename(file));
+    const bytes=fs.readFileSync(file);const {expectedSha256,...messageOptions}=delivery;
+    if(expectedSha256&&crypto.createHash('sha256').update(bytes).digest('hex')!==expectedSha256)throw new Error('审核图片已变化，不能发送');
+    form.set(image ? 'image' : 'file', new Blob([bytes]), path.basename(file));
     const upload = await this.request(`/im/v1/${image ? 'images' : 'files'}`, { method: 'POST', body: form });
     const content = image ? { image_key: upload.image_key } : { file_key: upload.file_key };
-    const request=messageDelivery(chatId,image?'image':'file',content,{...delivery,uuid:crypto.randomUUID()});
+    const request=messageDelivery(chatId,image?'image':'file',content,{...messageOptions,uuid:crypto.randomUUID()});
     const sent=await this.request(request.route,request.options);
     return { sent: true, message_id: sent.message_id };
   }
