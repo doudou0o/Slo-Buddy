@@ -38,10 +38,18 @@ node scripts/prepare-july-schedules.mjs verify /absolute/private/new-bundle
 
 ### 逐项核对后释放运行门禁
 
-迁移状态 `migration_review` 会阻止自动和手动执行，即使任务被误启用。先停止新服务，确认旧服务已经停止且不会恢复调度，逐项核实原任务、收件人、话题、权限、时区、触发时间和飞书实际投递记录，尤其检查状态不明的发送；未核实不得释放。对每个任务，在本地准备只含以下字段的私有 JSON：`configPath`、`schedulerPath`（均为绝对路径）、`id`、`jobDigest`、`stateDigest`、`confirmed: true`。两个摘要分别是当前禁用配置中该任务对象和 scheduler 中对应状态对象 `JSON.stringify` 后的 SHA-256 小写十六进制值。摘要与核对时看到的具体内容绑定，任何改动都必须重新核对。然后执行：
+迁移状态 `migration_review` 会阻止自动和手动执行，即使任务被误启用。先停止新服务，确认旧服务已经停止且不会恢复调度，逐项核实原任务、收件人、话题、权限、时区、触发时间和飞书实际投递记录，尤其检查状态不明的发送；未核实不得释放。对每个任务，先在本地准备输入 JSON：`configPath`、`schedulerPath`（均为绝对路径）及任务 `id`，再生成独立核对稿：
+
+```sh
+node scripts/prepare-july-schedules.mjs inspect-review /absolute/private/input.json /absolute/private/review.json
+```
+
+核对稿包含禁用任务、迁移状态、各自摘要和 `confirmed: false`；内容可能涉及私人数据，保持私有。对照原始记录和飞书交付状态核对后，将核对稿的 `confirmed` 改为 `true`，执行：
 
 ```sh
 node scripts/prepare-july-schedules.mjs review /absolute/private/review.json /absolute/private/reviewed-scheduler.json
 ```
+
+命令会重新读取配置和调度状态，并验证核对稿和来源均与摘要一致；任何变化都必须重新核对。
 
 命令只输出一个新状态草案，不覆盖原文件、不启动任务或启用配置；原先一次性任务的认领状态保留；已认领的迁移一次性任务不能手动重放，未认领任务一旦手动执行会先持久认领，之后不再按原时间重复发送。将草案与当前配置、单消费者切换和回退方案一起重新核验后，才由操作者在服务停止时安装，并逐项启用。核对标记不证明远端实际投递状态，也不能从不一致的实时快照推断迁移已完成。原 bundle 校验适用于未修改的待核对包；核对后的独立状态草案不是原 bundle。
