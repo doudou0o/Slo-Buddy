@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {once} from 'node:events';import {Client} from '@modelcontextprotocol/sdk/client/index.js';import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';import {startCenter} from '../src/center.mjs';import {createGroupReviewQueue} from '../src/group-review.mjs';
 test('private-to-group staging checks paired owner and waits for explicit approval',async t=>{
  const config=JSON.parse(fs.readFileSync(new URL('../config/buddy.example.json',import.meta.url))),sent=[];
- const store={data:{users:['owner'],groups:['group'],chats:{group:{name:'Family group'},private:{type:'p2p'}}},save(){}};
+ const store={data:{users:['owner'],groups:['group'],chats:{group:{type:'group'},private:{type:'p2p'}}},save(){}};
  const queue=createGroupReviewQueue({store,app:'main',privateChatFor:id=>id==='owner'?'private':null,authorizeGroup:()=>true,groupLabelFor:()=> 'Family group',sendPrivate:async(chat,text)=>{sent.push({chat,text});return {message_id:'preview',deliveryVerified:true}},sendGroup:async(chat,text)=>{sent.push({chat,text});return {message_id:'sent',deliveryVerified:true}}});
  const context={scope:{app:'main',chat:'private',type:'private'},senderId:'owner',senderType:'user',owner:true,sourceId:'request',originalText:'请发给 Family group：hello'},app={store,groupReviews:queue};
  const server=startCenter({apps:new Map([['main',app]]),scheduler:{state:{}},brokerToken:'cap',memoryRequests:new Map([['ctx',context]]),loadConfig:()=>config,saveConfig:()=>{},port:0});await once(server,'listening');t.after(()=>server.close());

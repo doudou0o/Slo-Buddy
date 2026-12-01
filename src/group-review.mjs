@@ -12,6 +12,14 @@ export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,
  const privateOwner=ctx=>ctx?.scope?.app===app&&ctx.scope.type==='private'&&ctx.owner===true&&ctx.senderType==='user'&&typeof ctx.senderId==='string'&&privateChatFor(ctx.senderId)===ctx.scope.chat;
  function validateDraft(d){if(!d||d.fingerprint!==fingerprint(d))throw Error('审核稿或目标已变化，请重新提交');}
  return {
+  async listTargets(ctx,{stillValid=()=>true}={}){
+   if(!privateOwner(ctx)||ctx.scheduled||!ctx.sourceId)throw Error('仅本人私聊可查看目标群');
+   const makeContext=chat=>({scope:{app,chat,type:'group',topic:''},owner:true,senderType:'user',senderId:ctx.senderId,sourceId:ctx.sourceId});
+   const ids=(store.data.groups||[]).filter(id=>groupOwner(makeContext(id)));
+   const groups=await Promise.all(ids.map(async id=>{let name;try{name=await groupLabelFor(id)}catch{}return {id,name:String(name||id).replace(/[<>\r\n]/g,' ').slice(0,100)};}));
+   if(!stillValid()||!privateOwner(ctx))throw Error('本人私聊授权或请求已变化');
+   return {groups:groups.filter(g=>groupOwner(makeContext(g.id)))};
+  },
   async prepareFromPrivate(ctx,{group,content,stillValid=()=>true}){
    if(!privateOwner(ctx)||ctx.scheduled||!ctx.sourceId)throw Error('仅本人私聊可提交群消息审核');
    if(typeof group!=='string'||!group||!Array.isArray(store.data.groups)||!store.data.groups.includes(group))throw Error('目标群未登记');
