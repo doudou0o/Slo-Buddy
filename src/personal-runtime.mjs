@@ -30,7 +30,7 @@ export function readPrivateContext(config) {
 export function resolvePrivateCodexPath(config,{envPath=process.env.PATH||'',bundledPath}={}){
  if(config.privateRuntime?.codexPath)return config.privateRuntime.codexPath;
  const names=process.platform==='win32'?['codex.exe','codex.cmd','codex']:['codex'];
- for(const directory of envPath.split(path.delimiter)){if(!path.isAbsolute(directory))continue;for(const name of names){const file=path.join(directory,name);try{if(fs.statSync(file).isFile()){fs.accessSync(file,fs.constants.X_OK);return 'codex';}}catch{}}}
+ for(const directory of envPath.split(path.delimiter)){if(!path.isAbsolute(directory))continue;for(const name of names){const file=path.join(directory,name);try{if(fs.statSync(file).isFile()){fs.accessSync(file,fs.constants.X_OK);return file;}}catch{}}}
  if(!bundledPath)throw Error('未找到本机 Codex，也没有可用的项目内 Codex；请安装或在配置中心指定路径');
  try{fs.accessSync(bundledPath,fs.constants.X_OK);if(!fs.statSync(bundledPath).isFile())throw Error()}catch{throw Error('未找到本机 Codex，也没有可用的项目内 Codex；请安装或在配置中心指定路径')}
  return bundledPath;
