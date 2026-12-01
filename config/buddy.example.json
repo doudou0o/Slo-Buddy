@@ -156,7 +156,8 @@
     "workingDirectory": "",
     "codexPath": "",
     "contextFiles": [],
-    "restoreDailyHistory": false
+    "restoreDailyHistory": false,
+    "directArchiveDirectory": ""
   },
   "groupAccessDefault": "owner",
   "groupAccess": [],
