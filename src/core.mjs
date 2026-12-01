@@ -65,6 +65,12 @@ export class Bot {
     if(sender.sender_type==='user'&&(m.chat_type==='group'?this.store.data.groups?.includes(m.chat_id):(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user))){
       try{this.onObserved({message:m,sender});}catch(error){this.log('companionship_observe_failed',{error:error.message});}
     }
+    if(m.chat_type==='group'&&sender.sender_type==='user'&&this.store.data.groups?.includes(m.chat_id)){
+      const policy=this.botMessages(),turn=this.store.data.botRounds?.[m.chat_id],mentions=m.mentions||[];
+      if(policy?.enabled&&turn?.count>=policy.maxRounds&&!(turn.humanResetIds||[]).includes(m.message_id)&&turn.humanResetId!==m.message_id&&mentions.some(x=>x.id?.open_id!==this.botOpenId&&policy.allowlist?.includes(x.id?.open_id))){
+        this.store.data.botRounds[m.chat_id]={count:0,lastAt:0,humanResetId:m.message_id,humanResetIds:[...(turn.humanResetIds||[]),m.message_id].slice(-100)};this.store.save();
+      }
+    }
     const directReply=sender.sender_type==='user'&&this.store.data.groups?.includes(m.chat_id)&&this.shouldReply({message:m,sender});
     if (!directReply && m.chat_type === 'group' && (!this.botOpenId || !m.mentions?.some(mention => mention.id?.open_id === this.botOpenId))) {
       if(sender.sender_type==='user'&&this.store.data.groups?.includes(m.chat_id)&&['image','post'].includes(m.message_type)){
@@ -77,7 +83,7 @@ export class Bot {
     if(sender.sender_type==='bot'){
       const admitted=admitBot({state:this.store.data,message:m,sender,botOpenId:this.botOpenId,policy:this.botMessages()});this.store.save();if(!admitted)return;
     }else if(m.chat_type==='group' && this.store.data.groups?.includes(m.chat_id)){
-      this.store.data.botRounds??={};this.store.data.botRounds[m.chat_id]={count:0,lastAt:0};this.store.save();
+      this.store.data.botRounds??={};this.store.data.botRounds[m.chat_id]={count:0,lastAt:0,humanResetId:this.store.data.botRounds[m.chat_id]?.humanResetId,humanResetIds:this.store.data.botRounds[m.chat_id]?.humanResetIds||[]};this.store.save();
     }
     const key=conversationKey(m,user);
     let command='';try{command=JSON.parse(m.content).text||'';}catch{}
