@@ -10,6 +10,12 @@ function ownerApp(context,apps){
 
 const safeTitle=value=>{const title=String(value||'未命名会话');return /\bsk-[A-Za-z0-9_-]{8,}|\b(?:api[_-]?key|authorization|token|password|secret)\s*[:=]|\bbearer\s+[A-Za-z0-9._~-]{8,}/i.test(title)?'[名称含敏感信息，请在原会话查看]':title.slice(0,200)};
 const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+function groundedRetry(context,target){
+ if(!/^(?:再试试|再试一次|再试下|再尝试一次)[。！!\s]*$/.test(String(context.originalText||''))||!target)return false;
+ const history=Array.isArray(context.history)?context.history.slice(-6):[],last=history.at(-1);
+ if(last?.sender?.id!=='assistant'||!normalize(last.text).includes(normalize(target))||!/提交(?:续跑|恢复|重试)请求/.test(String(last.text||''))||!/(?:没有确认登记|没有登记|未登记)/.test(String(last.text||'')))return false;
+ return history.slice(0,-1).some(m=>m.sender?.id===context.senderId&&/(续跑|继续|恢复|重试|重新)/.test(String(m.text||''))&&!deniesRecovery(String(m.text||'')));
+}
 function taskHint(text){let s=normalize(String(text).replace(/(?:凌晨|早上|上午|中午|下午|傍晚|晚上|今晚)?\s*\d{1,2}(?:[:：]\d{1,2}|点(?:\d{1,2}分?|半)?)/g,'').replace(/今天|明天|后天/g,''));for(const word of ['codexapp','codex','app','飞书','如果','之后','以后','时候','因为','的话','就','后','的','所有','全部','任务','会话','额度','不足','不够','停止','中断','帮我','我想','请','那个','那些','这条','这个','之前','上次','刚才','现在','直接','麻烦','一下','继续','续跑','恢复','重新','重试','运行','开始','给我','一起','一块','一并','统统','可以吗','好吗','的','和','把','都'])s=s.replaceAll(word,'');return s;}
 function feishuCandidates(queue,exclude,ownerId){return Object.values(queue.store.data.quotaRetries||{}).filter(t=>t.event?.sender?.sender_id?.open_id===ownerId).filter(t=>['pending','expired','exhausted','needs_review','interrupted'].includes(t.status)&&t.event?.message?.message_id!==exclude).map(t=>{let text='';try{text=JSON.parse(t.event?.message?.content||'{}').text||''}catch{}return {id:t.event?.message?.message_id,title:String(text)};}).filter(t=>t.id);}
 
@@ -18,7 +24,8 @@ function feishuCandidates(queue,exclude,ownerId){return Object.values(queue.stor
 export async function recoverQuotaTasks(context,{apps,makeClient=createAppServerClient,kick=fn=>setImmediate(fn),clock=Date.now}={},args={}){
  const app=ownerApp(context,apps);
  const text=String(context.originalText||'');
- if(!/(恢复|继续|续跑|重试|重新开始|重新运行)/i.test(text)||deniesRecovery(text))throw Error('请在当前私聊明确说明要继续哪些任务');
+ const followup=groundedRetry(context,String(args.target||'').trim());
+ if((!/(恢复|继续|续跑|重试|重新开始|重新运行)/i.test(text)&&!followup)||deniesRecovery(text))throw Error('请在当前私聊明确说明要继续哪些任务');
  const imageTarget=Array.isArray(context.images)&&context.images.length>0&&/(这个|这项|这条|截图|图里|图中)/.test(text)&&!/(所有|全部|一起|一并)/.test(text);
  let scope=args.scope||'both';if(!['both','codex','feishu'].includes(scope))throw Error('未知任务范围');
  const mentionsFeishu=/飞书/i.test(text),mentionsCodex=/(codex|\bapp\b)/i.test(text);if(mentionsFeishu&&!mentionsCodex)scope='feishu';else if(mentionsCodex&&!mentionsFeishu)scope='codex';
@@ -26,7 +33,7 @@ export async function recoverQuotaTasks(context,{apps,makeClient=createAppServer
  const notBefore=requestedRecoveryTime(text,{now:context.messageCreatedAt||Date.now(),timezone:context.timezone||'Asia/Shanghai'});if(notBefore&&notBefore<=clock())throw Error('指定的续跑时间已过去，请重新指定');if(notBefore&&scope!=='codex')throw Error('指定时间的续跑目前仅支持单个 Codex App 任务，未启动任务');
  const specified=String(args.target||'').trim();if(specified.length>200)throw Error('任务名称过长');const hint=taskHint(text);let needle=normalize(specified);
  if(needle&&needle.length<2)throw Error('任务名称过短，请再说清楚一点');
- if(needle&&!normalize(text).includes(needle)&&!(hint.length>=2&&needle.includes(hint))&&!imageTarget)throw Error('请明确说明要继续的任务名称');
+ if(needle&&!normalize(text).includes(needle)&&!(hint.length>=2&&needle.includes(hint))&&!imageTarget&&!followup)throw Error('请明确说明要继续的任务名称');
  if(!needle&&/(?:一个|某个|某一|某项|其中一)(?:具体的)?(?:任务|会话)/.test(text))throw Error('请明确说明要继续的任务名称');
  let found={scanned:0,matches:[]};if(scope!=='feishu'){const client=makeClient();try{await client.initialize();found=await discoverQuotaFailedAppThreads(client);}finally{client.close();}}
  let desktopMatches=found.matches,feishuMatches=scope==='codex'?[]:feishuCandidates(app.bot.quotaQueue,context.sourceId,context.senderId);
