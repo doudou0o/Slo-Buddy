@@ -11,7 +11,8 @@ export function prepareLegacyProactive({sourceConfig,sourceStates,sourceAuthoriz
  const config=structuredClone(targetConfig),scheduler={},proactive={},items=[],used=new Set(config.schedules.map(x=>x.id));
  for(const app of sourceConfig.apps||[]){
   if(!app.enabled)continue;
-  for(const chatId of sourceStates[app.id]?.groups||[]){
+  if(!Array.isArray(sourceStates[app.id]?.groups)||!Array.isArray(sourceAuthorizedGroups[app.id]))throw Error('原应用群状态或授权清单不完整');
+  for(const chatId of sourceStates[app.id].groups){
    const feature=sourceConfig.groupFeatures?.[app.id]?.[chatId]||{};if(feature.proactiveEnabled===false)continue;if(!Array.isArray(sourceAuthorizedGroups[app.id])||!sourceAuthorizedGroups[app.id].includes(chatId))throw Error('原群授权尚未核验');
    const target=targetStates[app.id],group=config.groupAccess?.find(g=>g.app===app.id&&g.chat===chatId);
    if(!target?.groups?.includes(chatId)||!group||!targetConfig.apps.some(x=>x.id===app.id))throw Error('主动聊天目标群身份未核验');
