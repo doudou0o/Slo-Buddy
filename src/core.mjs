@@ -272,7 +272,7 @@ export class Bot {
         originalText:text,memoryQuery:historyText,
         taskContext:(this.store.data.taskRecords[key]||[]).filter(r=>r.id!==job.id).slice(-3).map(formatTask),
         sender: senderInfo, chatType: m.chat_type, history: history.slice(-this.historyLimit()),
-        messageId:m.message_id,chatId: m.chat_id, topicId:m.thread_id||'',replyToMessageId:m.thread_id?m.message_id:'', images: prepared.images,
+        messageId:m.message_id,messageCreatedAt:Number(m.create_time)||Date.now(),chatId: m.chat_id, topicId:m.thread_id||'',replyToMessageId:m.thread_id?m.message_id:'', images: prepared.images,
         threadId: restoreDay?undefined:this.store.data.threads[key], signal: controller.signal,verifyAccess:checkDeliveryAccess,
         restorePrivateDay:dayEnabled?async()=>{const background=await this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone);checkDeliveryAccess();return background;}:undefined,
         onTaskEvent:event=>{if(event?.status==='started')sideEffectRisk=true;recordOperation(job,event);this.store.save();if(event.kind==='request_plan')this.log('task_plan_updated',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id,stage:job.plan.steps.map(s=>s.id+':'+s.status).join('，')});},
