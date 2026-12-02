@@ -1,6 +1,6 @@
 // Group uploads are sourced from Feishu messages, never arbitrary local paths.
 export function messageImageKeys(message) {
- const body=JSON.parse(message.body?.content||'{}');
+ let body;try{body=JSON.parse(message.body?.content||'{}')}catch{return []}
  if(message.msg_type==='image')return body.image_key?[body.image_key]:[];
  if(message.msg_type!=='post')return [];
  const keys=new Set();const walk=value=>{if(!value||typeof value!=='object')return;if(value.tag==='img'&&typeof value.image_key==='string')keys.add(value.image_key);for(const child of Object.values(value))walk(child);};walk(body);return [...keys];
