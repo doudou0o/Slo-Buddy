@@ -57,6 +57,7 @@ if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='p2p'&&process.env.BUDDY_OWNER==='t
  tool('list_owner_groups','列出本人可指定的已登记群，供私聊中明确选择目标；不读取群消息。',{},()=>privateReview('list'),true);
  tool('list_group_task_status','本人明确指定群并询问任务状态时，查询该群本实例近期任务、交付核验状态及本人的群审核记录；图片和提醒的状态分别判断，缺少记录不代表未发生。',{group:z.string().min(1).max(200)},a=>privateReview('recent_tasks',a),true);
  tool('list_pending_group_reviews','列出本人私聊中的待确认及状态不明的群审核编号、目标群和类型；状态不明须人工核查，不发送或批准。',{},()=>privateReview('list_pending'),true);
+ tool('send_group_message','仅本人私聊中明确要求直接发送且明确指定唯一目标群时使用；先列出群，回执验证后才称已发送。要求先审核时不要调用。',{group:z.string().min(1).max(200),content:z.string().min(1).max(12000)},a=>privateReview('send_direct',a));
  tool('prepare_private_group_review','本人明确指定目标群和要发的原文或要求整理草稿时，先发本人私聊审核，确认指定编号前不发群；未要求整理时只能逐字使用本轮原文。',{group:z.string().min(1).max(200),content:z.string().min(1).max(12000)},a=>privateReview('prepare',a));
 }
 if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='group'){
