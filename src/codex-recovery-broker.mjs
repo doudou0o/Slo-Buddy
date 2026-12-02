@@ -35,6 +35,13 @@ export async function recoverQuotaTasks(context,{apps,makeClient=createAppServer
 }
 export const recoverAllQuotaTasks=(context,deps)=>recoverQuotaTasks(context,deps,{scope:'both'});
 
+// Read-only discovery helps resolve a screenshot or partial task name; it never enqueues a retry.
+export async function listRecoveryCandidates(context,{apps,makeClient=createAppServerClient}={}){
+ ownerApp(context,apps);const client=makeClient();let found;
+ try{await client.initialize();found=await discoverQuotaFailedAppThreads(client);}finally{client.close();}
+ return {scanned:found.scanned,candidates:found.matches.slice(0,50).map(x=>({title:safeTitle(x.title)})),note:'只读候选，未登记或启动；无法唯一确定时先向本人展示候选。'};
+}
+
 export function listRecoveryStatus(context,{apps}){
  const app=ownerApp(context,apps),jobs=Object.values(app.store.data.codexAppRetries||{}).filter(j=>j.ownerId===context.senderId&&j.chatId===context.scope.chat);
 

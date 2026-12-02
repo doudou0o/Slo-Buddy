@@ -117,6 +117,7 @@ if(!scheduled&&process.env.BUDDY_SENDER_TYPE!=='bot'&&process.env.BUDDY_MEMORY_C
 
 if(!scheduled&&process.env.BUDDY_CHAT_TYPE==='p2p'&&process.env.BUDDY_OWNER==='true'&&process.env.BUDDY_SENDER_TYPE==='user'&&process.env.BUDDY_MEMORY_CONTEXT&&process.env.BUDDY_BROKER_TOKEN){
  const recovery=async(action,args={})=>{const r=await fetch('http://127.0.0.1:'+(process.env.BUDDY_CENTER_PORT||config.port)+'/internal/codex-recovery',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({context:process.env.BUDDY_MEMORY_CONTEXT,action,args}),signal:AbortSignal.timeout(120000)});const v=await r.json();if(!r.ok)throw Error(v.error);return v;};
+ tool('list_recovery_candidates','只读列出额度中断的 Codex 会话候选，供本人根据截图或不完整名称确认；不会登记或运行任务。',{},()=>recovery('list_candidates'),true);
  tool('list_recovery_status','本人查询续跑队列状态；队列状态不代表原会话任务已完成。',{},()=>recovery('list_status'),true);
  tool('list_recovery_reviews','本人查询需要核对的续跑任务；先核对已有操作，不自动重试。',{},()=>recovery('list_reviews'),true);
  tool('resume_quota_tasks','仅本人本轮明确要求继续额度中断的任务时调用；按原话指定范围和任务名称，登记不代表完成。',{scope:z.enum(['both','codex','feishu']).default('both'),target:z.string().max(200).default('')},a=>recovery('resume_tasks',a));
