@@ -7,7 +7,7 @@ const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).di
 
 // Read-only migration candidate. It never starts a task or writes to a service.
 export function prepareLegacyProactive({sourceConfig,sourceStates,sourceAuthorizedGroups,sourceScheduler,sourceProactive,targetConfig,targetStates}){
- if(!sourceConfig||!sourceStates||!sourceAuthorizedGroups||!sourceScheduler||!sourceProactive||!targetStates)throw Error('主动聊天迁移输入不完整');
+ if(!Array.isArray(sourceConfig?.apps)||!sourceStates||!sourceAuthorizedGroups||!sourceScheduler||!sourceProactive||!targetStates)throw Error('主动聊天迁移输入不完整');
  const config=structuredClone(targetConfig),scheduler={},proactive={},items=[],used=new Set(config.schedules.map(x=>x.id));
  for(const app of sourceConfig.apps||[]){
   if(!app.enabled)continue;
