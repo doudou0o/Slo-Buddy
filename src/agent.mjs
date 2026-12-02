@@ -64,7 +64,7 @@ export function createAgent(appId='main',brokerToken='',dependencies={}) {
   if(chatType==='group'&&groupWorkspaceBinding((dependencies.loadSettings||loadConfig)(),appId,chatId,{appRoot:root})!==initialGroupWorkspace)throw Error('群工作目录绑定已变化，请重新提出请求');
   if(chatType==='group'&&localSkillVersion((dependencies.loadSettings||loadConfig)(),appId,chatId)!==initialGroupLocalSkillVersion)throw Error('本群 Skill 授权已变化，请重新提出请求');
   if(groupFiles&&readGroupContextFiles((dependencies.loadSettings||loadConfig)(),appId,chatId).version!==groupFiles.version)throw Error('群上下文已变化，请重新提出请求');
-  if(ownerRuntime){const latest=(dependencies.loadSettings||loadConfig)();if(groupOwnerRuntime(latest,{appId,chatId,chatType,sender,summaryMode,scheduledTask})!==ownerRuntime)throw Error('本群本人本机运行授权已变化');if(provenance.needsReview())return {text:typeof result==='string'?result:result.text,ownerHostReview:true};}
+  if(ownerRuntime){const latest=(dependencies.loadSettings||loadConfig)();if(groupOwnerRuntime(latest,{appId,chatId,chatType,sender,summaryMode,scheduledTask})!==ownerRuntime)throw Error('本群本人本机运行授权已变化');if(provenance.needsReview()&&!(result?.waitingUser&&result.text==='已发本人私聊审核，确认前不会发群。'))return {text:typeof result==='string'?result:result.text,ownerHostReview:true};}
   return result;
  }};
 }
