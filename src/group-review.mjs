@@ -89,6 +89,18 @@ export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,
    if(draft.kind&&draft.kind!=='image')throw Error('这份审核包含定时任务，请按预览明确确认');
    return this.approve(ctx,draft.id,{natural:true});
   },
+  async approveNamed(ctx){
+   if(!privateOwner(ctx))throw Error('仅本人私聊可确认审核');
+   const text=String(ctx.originalText||'').trim().replace(/[。！!\s]+$/,'');
+   const pending=()=>Object.values(reviews()).filter(d=>d.app===app&&d.owner===ctx.senderId&&d.privateChat===ctx.scope.chat&&d.status==='pending'&&now()-d.createdAt<=86400000);
+   const initial=pending(),groups=[...new Set([...(store.data.groups||[]),...initial.map(d=>d.group)])],names=await Promise.all(groups.map(async group=>({group,name:String(await groupLabelFor(group)||'').trim()})));
+   if(!privateOwner(ctx)||JSON.stringify(pending().map(d=>d.id).sort())!==JSON.stringify(initial.map(d=>d.id).sort()))throw Error('审核内容或授权已变化，请重新确认');
+   const matches=names.filter(({name})=>name&&['发给'+name,'发送给'+name,'发送到'+name,'发到'+name,'发'+name+'的'].some(v=>text===v||text===v+'吧'));
+   if(matches.length===0)return null;if(matches.length!==1)throw Error('目标群名称不明确，请使用审核编号');
+   const selected=initial.filter(d=>d.group===matches[0].group);if(selected.length===0)return null;if(selected.length!==1||selected[0].kind&&selected[0].kind!=='image')throw Error('该群审核内容不唯一或包含定时任务，请使用审核编号');
+   const latest=await Promise.all(groups.map(async group=>({group,name:String(await groupLabelFor(group)||'').trim()})));if(JSON.stringify(latest)!==JSON.stringify(names)||!privateOwner(ctx)||JSON.stringify(pending().map(d=>d.id).sort())!==JSON.stringify(initial.map(d=>d.id).sort()))throw Error('群名称、审核稿或授权已变化，请重新确认');
+   return this.approve({...ctx,originalText:'确认发送 '+selected[0].id},selected[0].id);
+  },
   async approveReferenced(ctx){
    if(!privateOwner(ctx)||!/^(?:可以|好的|好|确认|同意)[。！!\s]*$/.test(String(ctx.originalText||'').trim())||!ctx.replyTo)throw Error('请明确回复审核预览');
    const found=Object.values(reviews()).filter(d=>d.app===app&&d.owner===ctx.senderId&&d.privateChat===ctx.scope.chat&&d.status==='pending'&&!d.kind&&d.previewMessageId===ctx.replyTo&&now()-d.createdAt<=86400000);
