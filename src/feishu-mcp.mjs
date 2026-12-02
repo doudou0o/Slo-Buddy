@@ -3,7 +3,7 @@ import {runGroupSkillScript} from './group-skill-sandbox.mjs';
 import {listFolderFiles,verifyFolderDocument,resolveGroupFolder} from './folder-documents.mjs';
 import {executeTaskTool} from './task-tool.mjs';
 import {workspaceForContext} from './scoped-workspace.mjs';
-import {authorizeTool} from './tool-authorization.mjs';
+import {authorizeTool,ownerWorkspaceEnabled} from './tool-authorization.mjs';
 import {allowedGroupSkills} from './group-access.mjs';
 import {RequestPlan} from './request-plan.mjs';
 import crypto from 'node:crypto';
@@ -22,6 +22,7 @@ import {generateImage} from './image-worker.mjs';
 import {loadConfig,credentials,root} from './config.mjs';import {documentId as documentIdForFolder} from './feishu.mjs';
 import {policyFor,checkDocument,checkFolder,readLocalText,canWriteLocal,writeLocalText} from './policy.mjs';import {Feishu} from './feishu.mjs';
 const config=loadConfig();const app=config.apps.find(a=>a.id===process.env.BUDDY_APP);if(!app)throw Error('未知应用');const creds=credentials(app);const scheduled=process.env.BUDDY_SCHEDULED==='true';let policy={...policyFor(config,process.env.BUDDY_CHAT_TYPE,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID}),...(scheduled?{documentWrite:false,localFileWrite:false,imageGeneration:false}:{})};const api=new Feishu({root,appId:creds.FEISHU_APP_ID,appSecret:creds.FEISHU_APP_SECRET,scopeApp:app.id});
+const ownerWorkspace=ownerWorkspaceEnabled(config,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID,chatType:process.env.BUDDY_CHAT_TYPE,senderType:process.env.BUDDY_SENDER_TYPE,owner:process.env.BUDDY_OWNER==='true',scheduled});if(ownerWorkspace)policy={...policy,localFiles:true,localFileWrite:true};
 const workspace=policy.localFiles?workspaceForContext(root,{appId:app.id,chatId:process.env.BUDDY_CHAT_ID,chatType:process.env.BUDDY_CHAT_TYPE,config}):null;
 const server=new McpServer({name:'everbuddy-tools',version:'1.0.0'});
 const initialLocalSkillVersion=localSkillVersion(config,app.id,process.env.BUDDY_CHAT_ID);
@@ -39,7 +40,7 @@ const planning=!scheduled&&process.env.BUDDY_REQUEST_PLAN==='true'&&Boolean(proc
 function tool(name,description,inputSchema,fn,readOnly=false){
  const effect=planning&&!readOnly&&!['send_interactive_card','report_progress'].includes(name);
  server.registerTool(name,{description,inputSchema:{...inputSchema,...(effect?{task_step_id:z.string().min(1).max(40).describe('set_task_plan中对应动作的ID')}:{})},annotations:{readOnlyHint:readOnly,destructiveHint:!readOnly}},async args=>{try{
-  refreshToolAuthorization(name,args);const {task_step_id,...input}=args;if(effect)requestPlan.guard(name,task_step_id);
+  refreshToolAuthorization(name,args);if(ownerWorkspace&&['list_local_files','search_local_files','read_local_file','write_local_file'].includes(name)){if(!process.env.BUDDY_MEMORY_CONTEXT||!process.env.BUDDY_BROKER_TOKEN)throw Error('本人授权上下文无效');const r=await fetch('http://127.0.0.1:'+(process.env.BUDDY_CENTER_PORT||config.port)+'/internal/owner-workspace-authorize',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({context:process.env.BUDDY_MEMORY_CONTEXT,tool:name}),signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('本人或群授权已撤销或无法验证');refreshToolAuthorization(name,args);}const {task_step_id,...input}=args;if(effect)requestPlan.guard(name,task_step_id);
   const result=await executeTaskTool({name,args:input,run:fn,api,deliveryScope:{chatId:process.env.BUDDY_CHAT_ID,threadId:process.env.BUDDY_TOPIC_ID||'',senderApp:creds.FEISHU_APP_ID},record:event=>requestPlan.observe(event,task_step_id),id:crypto.randomUUID()});return {content:[{type:'text',text:JSON.stringify(result)}]};
  }catch(e){return {isError:true,content:[{type:'text',text:e.message.replaceAll(creds.FEISHU_APP_SECRET,'[REDACTED]')}]};}});
 }

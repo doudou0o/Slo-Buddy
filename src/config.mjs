@@ -35,6 +35,7 @@ export function validate(c){
   if(g.contextFiles!==undefined&&(!Array.isArray(g.contextFiles)||g.contextFiles.length>20||g.contextFiles.some(p=>typeof p!=='string'||!path.isAbsolute(p)||p.length>4096||/[\r\n\0]/.test(p))||new Set(g.contextFiles).size!==g.contextFiles.length))throw Error('群上下文文件配置无效');
   if(g.ownerReviewFiles!==undefined&&(!Array.isArray(g.ownerReviewFiles)||g.ownerReviewFiles.length>20||g.ownerReviewFiles.some(x=>!x||typeof x.name!=='string'||!x.name.trim()||x.name.length>60||/[\r\n\0|]/.test(x.name)||typeof x.path!=='string'||!path.isAbsolute(x.path)||path.normalize(x.path)!==x.path||x.path.length>4096||/[\r\n\0]/.test(x.path))||new Set(g.ownerReviewFiles.map(x=>x.name)).size!==g.ownerReviewFiles.length))throw Error('群所有者私聊审核资料配置无效');
   if(g.defaultFolder!==undefined&&(typeof g.defaultFolder!=='string'||(g.defaultFolder!==''&&(!/^[A-Za-z0-9_-]{1,200}$/.test(g.defaultFolder)||!((g.policy||c.policies.group).allowedFolders?.includes(g.defaultFolder))))))throw Error('群默认文件夹须在当前群文件夹白名单中');
+  if(g.ownerWorkspaceAccess!==undefined&&typeof g.ownerWorkspaceAccess!=='boolean')throw Error('本人群工作区开关无效');
   if(g.dailyContextEnabled!==undefined&&typeof g.dailyContextEnabled!=='boolean')throw Error('群日报上下文开关无效');
   if(g.timezone!==undefined&&g.timezone!==''&&!validTimeZone(g.timezone))throw Error('群时区无效');
   if(g.webSearchEnabled!==undefined&&typeof g.webSearchEnabled!=='boolean')throw Error('群网页搜索开关无效');
