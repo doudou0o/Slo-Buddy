@@ -25,7 +25,7 @@ export function prepareLegacyProactive({sourceConfig,sourceStates,sourceAuthoriz
    if(old&&(['lastTriggeredAt','sentAt','checkedAt'].some(key=>old[key]!==undefined&&(typeof old[key]!=='string'||!Number.isFinite(Date.parse(old[key]))))||(old.followups!==undefined&&!Array.isArray(old.followups))))throw Error('原主动聊天冷却状态无效');
    config.schedules.push(job);scheduler[id]={status:'migration_review',migrationOriginalEnabled:true,migrationOriginalStatus:prior?.status||'unknown',...(prior?.lastSlot?{migrationOriginalLastSlot:prior.lastSlot}:{})};
    if(old)proactive[id]=structuredClone(old);
-   items.push({id,status:'staged_disabled',hasCooldownState:Boolean(old),sourceStateDigest:old?digest(old):null});
+   items.push({id,status:'staged_disabled',hasCooldownState:Boolean(old?.lastTriggeredAt||old?.sentAt),sourceStateDigest:old?digest(old):null});
   }
  }
  validate(config);
