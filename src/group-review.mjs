@@ -40,7 +40,7 @@ export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,
   },
   async reviseFromPrivate(ctx,{id='',content,stillValid=()=>true}){
    if(!privateOwner(ctx)||ctx.scheduled||!ctx.sourceId)throw Error('仅本人私聊可修改审核稿');const request=String(ctx.originalText||'');
-   if(!/(改成|改为|替换为|改写为)/.test(request)||typeof content!=='string'||!content.trim()||content.length>12000||unsafe(content)||!request.includes(content))throw Error('请明确提供修改后的完整原文');
+   if(!/(改成|改为|替换为|改写为)/.test(request)||/(不要|别|不必|无需|暂不|不想).{0,12}(改成|改为|替换|改写)/.test(request)||typeof content!=='string'||!content.trim()||content.length>12000||unsafe(content)||!request.includes(content))throw Error('请明确提供修改后的完整原文');
    const all=reviews(),recent=Object.values(all).filter(d=>d.app===app&&d.owner===ctx.senderId&&d.privateChat===ctx.scope.chat&&now()-d.createdAt<=86400000).sort((a,b)=>b.createdAt-a.createdAt),pending=recent.filter(d=>d.status==='pending');
    if(id&&!request.includes(id))throw Error('请明确指定审核编号');if(!id&&(pending.length!==1||recent[0]?.id!==pending[0].id||recent.filter(d=>d.createdAt===pending[0].createdAt).length!==1))throw Error('待审核内容不唯一或最近一份已处理，请提供审核编号');const original=id?pending.find(d=>d.id===id):pending[0];
    if(!original||original.kind)throw Error('只能修改一份待审核文字');validateDraft(original);const target={scope:{app,chat:original.group,type:'group',topic:original.topic},owner:true,senderType:'user',senderId:ctx.senderId,sourceId:original.sourceId};
