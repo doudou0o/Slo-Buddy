@@ -19,15 +19,18 @@ export async function recoverQuotaTasks(context,{apps,makeClient=createAppServer
  const app=ownerApp(context,apps);
  const text=String(context.originalText||'');
  if(!/(恢复|继续|续跑|重试|重新开始|重新运行)/i.test(text)||deniesRecovery(text))throw Error('请在当前私聊明确说明要继续哪些任务');
+ const imageTarget=Array.isArray(context.images)&&context.images.length>0&&/(这个|这项|这条|截图|图里|图中)/.test(text)&&!/(所有|全部|一起|一并)/.test(text);
  let scope=args.scope||'both';if(!['both','codex','feishu'].includes(scope))throw Error('未知任务范围');
  const mentionsFeishu=/飞书/i.test(text),mentionsCodex=/(codex|\bapp\b)/i.test(text);if(mentionsFeishu&&!mentionsCodex)scope='feishu';else if(mentionsCodex&&!mentionsFeishu)scope='codex';
+ if(imageTarget)scope='codex';
  const notBefore=requestedRecoveryTime(text,{now:context.messageCreatedAt||Date.now(),timezone:context.timezone||'Asia/Shanghai'});if(notBefore&&notBefore<=clock())throw Error('指定的续跑时间已过去，请重新指定');if(notBefore&&scope!=='codex')throw Error('指定时间的续跑目前仅支持单个 Codex App 任务，未启动任务');
  const specified=String(args.target||'').trim();if(specified.length>200)throw Error('任务名称过长');const hint=taskHint(text);let needle=normalize(specified);
  if(needle&&needle.length<2)throw Error('任务名称过短，请再说清楚一点');
- if(needle&&!normalize(text).includes(needle)&&!(hint.length>=2&&needle.includes(hint)))throw Error('请明确说明要继续的任务名称');
+ if(needle&&!normalize(text).includes(needle)&&!(hint.length>=2&&needle.includes(hint))&&!imageTarget)throw Error('请明确说明要继续的任务名称');
  if(!needle&&/(?:一个|某个|某一|某项|其中一)(?:具体的)?(?:任务|会话)/.test(text))throw Error('请明确说明要继续的任务名称');
  let found={scanned:0,matches:[]};if(scope!=='feishu'){const client=makeClient();try{await client.initialize();found=await discoverQuotaFailedAppThreads(client);}finally{client.close();}}
  let desktopMatches=found.matches,feishuMatches=scope==='codex'?[]:feishuCandidates(app.bot.quotaQueue,context.sourceId,context.senderId);
+ if(imageTarget){if(!needle)throw Error('请先根据截图匹配额度中断的候选任务');scope='codex';feishuMatches=[];desktopMatches=desktopMatches.filter(x=>normalize(x.title)===needle);if(desktopMatches.length!==1)throw Error('截图对应的候选会话不唯一或不存在，未启动任务');}
  if(!needle&&hint.length>=2){const hasNamedCandidate=[...desktopMatches,...feishuMatches].some(x=>normalize(x.title).includes(hint));if(hasNamedCandidate)needle=hint;else throw Error('没有找到对应的任务，请说明任务名称');}
  if(needle){desktopMatches=desktopMatches.filter(x=>{const n=normalize(x.title);return n&&(n.includes(needle)||needle.includes(n));});feishuMatches=feishuMatches.filter(x=>normalize(x.title).includes(needle));if(desktopMatches.length>1||feishuMatches.length>1)throw Error('找到多个名称相近的任务，请再说清楚是哪一个');if(!desktopMatches.length&&!feishuMatches.length)throw Error('没有找到符合该名称、因额度暂停的任务');}
  if(notBefore&&desktopMatches.length!==1)throw Error('指定时间时请明确唯一的 Codex App 任务，未启动任务');
