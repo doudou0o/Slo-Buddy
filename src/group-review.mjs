@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
-export const naturalReviewApproval=text=>/^(?:(?:好|好的|嗯|没问题)[，,\s]*)?(?:确认发送|可以发|发|发送|发吧|发出去|可以发送|发送吧|同意发送|发到群里吧)[。！!\s]*$/.test(String(text||'').trim());
+export const naturalReviewApproval=text=>/^(?:(?:好|好的|嗯|没问题)[，,\s]*)?(?:(?:不需要|不用|不必|无需)(?:修改|调整|改动|改了)[，,\s]*)?(?:确认发送|可以发|发|发送|发吧|发出去|可以发送|发送吧|同意发送|发到群里吧)[。！!\s]*$/.test(String(text||'').trim());
 export const naturalReviewOrdinal=text=>{const m=String(text||'').trim().match(/^(?:请|好[，, ]*)?(?:发|发送|确认发送)第([一二三123])份(?:吧)?[。！!\s]*$/);return m?({'一':1,'二':2,'三':3,'1':1,'2':2,'3':3}[m[1]]):null};
 const unsafe=text=>/\bsk-[A-Za-z0-9_-]{8,}\b|\b(?:api[_-]?key|authorization|token|password|secret|database_url)\s*[:=]|\bbearer\s+[A-Za-z0-9._~-]{8,}|<\/?at\b/i.test(text);
 const fingerprint=d=>digest([d.id,d.app,d.owner,d.privateChat,d.group,d.topic,d.sourceId,d.content,d.createdAt,d.provenance||null,...(d.kind==='image'?[d.kind,d.imageFile,d.imageSha256]:d.kind==='schedule'?[d.kind,d.schedule,d.schedulePreview]:d.kind==='image_schedule'?[d.kind,d.imageFile,d.imageSha256,d.schedule,d.schedulePreview]:[])]);
