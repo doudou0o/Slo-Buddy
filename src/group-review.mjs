@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const naturalReviewApproval=text=>/^(?:(?:好|好的|嗯|没问题)[，,\s]*)?(?:(?:不需要|不用|不必|无需)(?:修改|调整|改动|改了)[，,\s]*)?(?:确认发送|可以发|发|发送|发吧|发出去|可以发送|发送吧|同意发送|发到群里吧)[。！!\s]*$/.test(String(text||'').trim());
 export const naturalReviewOrdinal=text=>{const m=String(text||'').trim().match(/^(?:请|好[，, ]*)?(?:发|发送|确认发送)第([一二三123])份(?:吧)?[。！!\s]*$/);return m?({'一':1,'二':2,'三':3,'1':1,'2':2,'3':3}[m[1]]):null};
+export const naturalReviewQuotedText=text=>{const m=String(text||'').trim().match(/^(?:请)?(?:发送|发)(?:包含|提到)?[“\"]([^”\"\n]{2,200})[”\"](?:的那份|那份|这份|吧)[。！!\s]*$/);return m?.[1]||null};
 const unsafe=text=>/\bsk-[A-Za-z0-9_-]{8,}\b|\b(?:api[_-]?key|authorization|token|password|secret|database_url)\s*[:=]|\bbearer\s+[A-Za-z0-9._~-]{8,}|<\/?at\b/i.test(text);
 const fingerprint=d=>digest([d.id,d.app,d.owner,d.privateChat,d.group,d.topic,d.sourceId,d.content,d.createdAt,d.provenance||null,...(d.kind==='image'?[d.kind,d.imageFile,d.imageSha256]:d.kind==='schedule'?[d.kind,d.schedule,d.schedulePreview]:d.kind==='image_schedule'?[d.kind,d.imageFile,d.imageSha256,d.schedule,d.schedulePreview]:[])]);
 
@@ -88,6 +89,12 @@ export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,
    else {if(pending.length!==1||all[0]?.id!==pending[0]?.id)throw Error('待审核内容不唯一或最近一份已处理，请说明审核编号');draft=pending[0];}
    if(draft.kind&&draft.kind!=='image')throw Error('这份审核包含定时任务，请按预览明确确认');
    return this.approve(ctx,draft.id,{natural:true});
+  },
+  async approveQuoted(ctx){
+   if(!privateOwner(ctx))throw Error('仅本人私聊可确认审核');const quote=naturalReviewQuotedText(ctx.originalText);if(!quote)throw Error('请明确引用审核原文');
+   const matches=Object.values(reviews()).filter(d=>d.app===app&&d.owner===ctx.senderId&&d.privateChat===ctx.scope.chat&&d.status==='pending'&&!d.kind&&now()-d.createdAt<=86400000&&d.content.includes(quote));
+   if(matches.length===0)return null;if(matches.length!==1)throw Error('引用内容不能唯一确定待审核稿，请使用审核编号');
+   return this.approve({...ctx,originalText:'确认发送 '+matches[0].id},matches[0].id);
   },
   async approveNamed(ctx){
    if(!privateOwner(ctx))throw Error('仅本人私聊可确认审核');
