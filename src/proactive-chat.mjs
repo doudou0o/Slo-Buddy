@@ -27,6 +27,6 @@ export async function runProactive(job,{api,generate,send,now=()=>new Date(),ran
  const finalGate=timeGate(now());if(!finalGate.allowed){record.send=false;record.reason='生成后进入静默时段：'+finalGate.reason;save();return record;}
  if(ids.length){const live=await getMemory();if(ids.some(id=>!live.items.some(m=>m.id===id&&m.content===memory.items.find(old=>old.id===id)?.content))){record.send=false;record.reason='生成期间记忆已变更或停用，本次不追问';save();return record;}}
  if((await latestHuman(api,job.chatId))!==last){record.send=false;record.reason='生成期间有人发言，本次不插话';save();return record;}
- if(!await allowSend())return {...record,send:false,reason:'群主动聊天已关闭或配置已变化'};
- const sent=await send(text.trim(),crypto.randomUUID());if(!sent?.message_id)throw Error('主动消息发送状态不明，不自动重发');record.sentAt=now().toISOString();record.messageId=sent.message_id;record.deliveryVerified=sent.deliveryVerified===true;if(ids.length)record.followups=[...recentFollowups,{at:record.sentAt,memoryIds:ids,text:text.trim()}].slice(-7);save();return record;
+ if(!await allowSend()){record.send=false;record.reason='群主动聊天已关闭或配置已变化';save();return record;}
+ let sent;try{sent=await send(text.trim(),crypto.randomUUID());if(!sent?.message_id)throw Error('主动消息发送状态不明，不自动重发');}catch(error){record.deliveryStatus='unknown';save();throw error;}record.sentAt=now().toISOString();record.messageId=sent.message_id;record.deliveryVerified=sent.deliveryVerified===true;record.deliveryStatus=record.deliveryVerified?'verified':'unverified';if(ids.length)record.followups=[...recentFollowups,{at:record.sentAt,memoryIds:ids,text:text.trim()}].slice(-7);save();return record;
 }
