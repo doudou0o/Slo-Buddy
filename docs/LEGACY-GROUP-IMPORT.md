@@ -56,3 +56,5 @@ node scripts/prepare-bound-group.mjs apply /absolute/private/new-plan.json /abso
 ```
 
 `context` 只创建新配置草案，不覆盖正在使用的配置；`apply` 不会启用应用、任务或改写配置。以上文件均可能包含私有群绑定和本机路径，应放在受保护的本地目录。
+
+旧版自动生成的群主动聊天不在普通配置任务中。对于经核验的群，可用 `scripts/prepare-legacy-proactive.mjs <输入描述 JSON> <新草案 JSON>` 生成禁用草案；输入描述含 `sourceConfigPath`、`sourceStatePaths`、`sourceAuthorizedGroups`、`sourceSchedulerPath`、`sourceProactivePath`、`targetConfigPath`、`targetStatePaths`，文件路径均为绝对路径，应用状态路径按应用 ID 映射。`sourceAuthorizedGroups` 必须来自已核验的旧群授权。草案包含群标识、旧冷却与历史追问内容，应保存在私有目录，不提交公开仓库。草案不启动任务；切换前须停写后重新读取旧状态，核对冷却和新版主动相处的联系记录，防止重复发送。群未配置天气时仍可按空闲时长判断。

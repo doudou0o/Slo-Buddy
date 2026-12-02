@@ -1,0 +1,55 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {validate} from '../src/config.mjs';
+const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+// Read-only migration candidate. It never starts a task or writes to a service.
+export function prepareLegacyProactive({sourceConfig,sourceStates,sourceAuthorizedGroups,sourceScheduler,sourceProactive,targetConfig,targetStates}){
+ if(!sourceConfig||!sourceStates||!sourceAuthorizedGroups||!sourceScheduler||!sourceProactive||!targetStates)throw Error('主动聊天迁移输入不完整');
+ const config=structuredClone(targetConfig),scheduler={},proactive={},items=[],used=new Set(config.schedules.map(x=>x.id));
+ for(const app of sourceConfig.apps||[]){
+  if(!app.enabled)continue;
+  for(const chatId of sourceStates[app.id]?.groups||[]){
+   const feature=sourceConfig.groupFeatures?.[app.id]?.[chatId]||{};if(feature.proactiveEnabled===false)continue;if(!Array.isArray(sourceAuthorizedGroups[app.id])||!sourceAuthorizedGroups[app.id].includes(chatId))throw Error('原群授权尚未核验');
+   const target=targetStates[app.id],group=config.groupAccess?.find(g=>g.app===app.id&&g.chat===chatId);
+   if(!target?.groups?.includes(chatId)||!group||!targetConfig.apps.some(x=>x.id===app.id))throw Error('主动聊天目标群身份未核验');
+   const id='auto-proactive-'+crypto.createHash('sha256').update(app.id+':'+chatId).digest('hex').slice(0,20);
+   if(used.has(id))throw Error('主动聊天任务与目标冲突');used.add(id);
+   const weather=feature.proactiveWeather;
+   if(weather!==undefined&&(!weather||typeof weather.city!=='string'||!Number.isFinite(weather.latitude)||!Number.isFinite(weather.longitude)))throw Error('原群天气配置无效');
+   const job={id,name:'群主动聊天',enabled:false,app:app.id,chatId,type:'proactive',cron:'10 6-23 * * 1-5',timezone:'Asia/Singapore',prompt:'按当前群活动和已确认群公共记忆自然聊天。',...(weather?{weather:{...weather,windKmh:38.9,gustKmh:61.9}}:{})};
+   const prior=sourceScheduler[id];if(prior!==undefined&&(!prior||typeof prior!=='object'||Array.isArray(prior)))throw Error('原主动聊天调度状态无效');
+   const old=sourceProactive[id];if(old!==undefined&&(!old||typeof old!=='object'||Array.isArray(old)))throw Error('原主动聊天冷却状态无效');
+   if(old&&(['lastTriggeredAt','sentAt','checkedAt'].some(key=>old[key]!==undefined&&(typeof old[key]!=='string'||!Number.isFinite(Date.parse(old[key]))))||(old.followups!==undefined&&!Array.isArray(old.followups))))throw Error('原主动聊天冷却状态无效');
+   config.schedules.push(job);scheduler[id]={status:'migration_review',migrationOriginalEnabled:true,migrationOriginalStatus:prior?.status||'unknown',...(prior?.lastSlot?{migrationOriginalLastSlot:prior.lastSlot}:{})};
+   if(old)proactive[id]=structuredClone(old);
+   items.push({id,status:'staged_disabled',hasCooldownState:Boolean(old),sourceStateDigest:old?digest(old):null});
+  }
+ }
+ validate(config);
+ return {format:'everbuddy-proactive-stage-v1',config,scheduler,proactive,items,sourceDigest:digest({sourceConfig,sourceStates,sourceAuthorizedGroups,sourceScheduler,sourceProactive}),targetDigest:digest({targetConfig,targetStates})};
+}
+
+export function mergeLegacyProactiveStage({stage,inputs,targetScheduler,targetProactive}){
+ if(!targetScheduler||typeof targetScheduler!=='object'||Array.isArray(targetScheduler)||!targetProactive||typeof targetProactive!=='object'||Array.isArray(targetProactive))throw Error('目标主动聊天状态无效');
+ const fresh=prepareLegacyProactive(inputs);if(JSON.stringify(stage)!==JSON.stringify(fresh))throw Error('主动聊天来源或草案已变化，请重新预览');
+ for(const item of fresh.items)if(Object.hasOwn(targetScheduler,item.id)||Object.hasOwn(targetProactive,item.id))throw Error('目标主动聊天记录已存在，不能覆盖');
+ return {config:fresh.config,scheduler:{...structuredClone(targetScheduler),...fresh.scheduler},proactive:{...structuredClone(targetProactive),...fresh.proactive},items:fresh.items};
+}
+
+function readJson(file){
+ if(typeof file!=='string'||!path.isAbsolute(file))throw Error('输入文件须使用绝对路径');
+ const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+ try{const a=fs.fstatSync(fd);if(!a.isFile()||a.nlink!==1||a.size>50*1024*1024)throw Error('输入文件无效');const data=fs.readFileSync(fd),b=fs.fstatSync(fd);if(data.length!==a.size||a.size!==b.size||a.mtimeMs!==b.mtimeMs||a.ctimeMs!==b.ctimeMs)throw Error('输入文件正在变化');return JSON.parse(data)}finally{fs.closeSync(fd)}
+}
+export function loadLegacyProactiveInputs(spec){
+ if(!spec||typeof spec!=='object'||!spec.sourceStatePaths||!spec.targetStatePaths)throw Error('主动聊天输入描述无效');
+ const readStates=paths=>{if(!paths||typeof paths!=='object'||Array.isArray(paths))throw Error('应用状态路径无效');return Object.fromEntries(Object.entries(paths).map(([app,file])=>{if(!/^[A-Za-z0-9_-]+$/.test(app))throw Error('应用身份无效');return [app,readJson(file)];}));};
+ return {sourceConfig:readJson(spec.sourceConfigPath),sourceStates:readStates(spec.sourceStatePaths),sourceAuthorizedGroups:spec.sourceAuthorizedGroups,sourceScheduler:readJson(spec.sourceSchedulerPath),sourceProactive:readJson(spec.sourceProactivePath),targetConfig:readJson(spec.targetConfigPath),targetStates:readStates(spec.targetStatePaths)};
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
+ const [source,destination,...extra]=process.argv.slice(2);if(!source||!destination||extra.length||!path.isAbsolute(destination))throw Error('用法：prepare-legacy-proactive.mjs <输入描述 JSON> <新草案 JSON>');
+ const stage=prepareLegacyProactive(loadLegacyProactiveInputs(readJson(path.resolve(source))));fs.writeFileSync(destination,JSON.stringify(stage,null,2)+'\n',{flag:'wx',mode:0o600});console.log(JSON.stringify({staged:stage.items.length,enabled:0,withCooldown:stage.items.filter(x=>x.hasCooldownState).length}));
+}
