@@ -1,3 +1,4 @@
+import {requestedRecoveryTime} from './recovery-request-time.mjs';
 import {createAppServerClient,discoverQuotaFailedAppThreads} from './codex-app-discovery.mjs';
 
 function deniesRecovery(text){return /(?:不(?!足|够|到)|无需|暂缓|别|取消).{0,12}(?:恢复|继续|续跑|重试|重新|确认|同意)/.test(text)||/(?:停止|暂停)(?:本次|所有|全部|自动)?(?:恢复|继续|续跑|重试)/.test(text)||/(?:^|[，,。.!！\s])(?:不要|不用|不需要|不行|不可以|不同意|无需|暂缓|别|取消|停止|暂停)(?:了)?(?:$|[，,。.!！\s])/.test(text)||/(?:如果|假如|假设|比如).{0,60}(?:恢复|继续|续跑|重试).{0,30}(?:会怎样|怎么样|怎么办|是什么|会发生什么|会不会)/.test(text);}
@@ -9,17 +10,18 @@ function ownerApp(context,apps){
 
 const safeTitle=value=>{const title=String(value||'未命名会话');return /\bsk-[A-Za-z0-9_-]{8,}|\b(?:api[_-]?key|authorization|token|password|secret)\s*[:=]|\bbearer\s+[A-Za-z0-9._~-]{8,}/i.test(title)?'[名称含敏感信息，请在原会话查看]':title.slice(0,200)};
 const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-function taskHint(text){let s=normalize(text);for(const word of ['codexapp','codex','app','飞书','如果','之后','以后','时候','因为','的话','就','后','的','所有','全部','任务','会话','额度','不足','不够','停止','中断','帮我','我想','请','那个','那些','这条','这个','之前','上次','刚才','现在','直接','麻烦','一下','继续','续跑','恢复','重新','重试','运行','开始','给我','一起','一块','一并','统统','可以吗','好吗','的','和','把','都'])s=s.replaceAll(word,'');return s;}
+function taskHint(text){let s=normalize(String(text).replace(/(?:凌晨|早上|上午|中午|下午|傍晚|晚上|今晚)?\s*\d{1,2}(?:[:：]\d{1,2}|点(?:\d{1,2}分?|半)?)/g,'').replace(/今天|明天|后天/g,''));for(const word of ['codexapp','codex','app','飞书','如果','之后','以后','时候','因为','的话','就','后','的','所有','全部','任务','会话','额度','不足','不够','停止','中断','帮我','我想','请','那个','那些','这条','这个','之前','上次','刚才','现在','直接','麻烦','一下','继续','续跑','恢复','重新','重试','运行','开始','给我','一起','一块','一并','统统','可以吗','好吗','的','和','把','都'])s=s.replaceAll(word,'');return s;}
 function feishuCandidates(queue,exclude,ownerId){return Object.values(queue.store.data.quotaRetries||{}).filter(t=>t.event?.sender?.sender_id?.open_id===ownerId).filter(t=>['pending','expired','exhausted','needs_review','interrupted'].includes(t.status)&&t.event?.message?.message_id!==exclude).map(t=>{let text='';try{text=JSON.parse(t.event?.message?.content||'{}').text||''}catch{}return {id:t.event?.message?.message_id,title:String(text)};}).filter(t=>t.id);}
 
 // Model interprets the user's intent; the broker verifies identity, negative
 // intent, target grounding and scope before scheduling any side effects.
-export async function recoverQuotaTasks(context,{apps,makeClient=createAppServerClient,kick=fn=>setImmediate(fn)}={},args={}){
+export async function recoverQuotaTasks(context,{apps,makeClient=createAppServerClient,kick=fn=>setImmediate(fn),clock=Date.now}={},args={}){
  const app=ownerApp(context,apps);
  const text=String(context.originalText||'');
  if(!/(恢复|继续|续跑|重试|重新开始|重新运行)/i.test(text)||deniesRecovery(text))throw Error('请在当前私聊明确说明要继续哪些任务');
  let scope=args.scope||'both';if(!['both','codex','feishu'].includes(scope))throw Error('未知任务范围');
  const mentionsFeishu=/飞书/i.test(text),mentionsCodex=/(codex|\bapp\b)/i.test(text);if(mentionsFeishu&&!mentionsCodex)scope='feishu';else if(mentionsCodex&&!mentionsFeishu)scope='codex';
+ const notBefore=requestedRecoveryTime(text,{now:context.messageCreatedAt||Date.now(),timezone:context.timezone||'Asia/Shanghai'});if(notBefore&&notBefore<=clock())throw Error('指定的续跑时间已过去，请重新指定');if(notBefore&&scope!=='codex')throw Error('指定时间的续跑目前仅支持单个 Codex App 任务，未启动任务');
  const specified=String(args.target||'').trim();if(specified.length>200)throw Error('任务名称过长');const hint=taskHint(text);let needle=normalize(specified);
  if(needle&&needle.length<2)throw Error('任务名称过短，请再说清楚一点');
  if(needle&&!normalize(text).includes(needle)&&!(hint.length>=2&&needle.includes(hint)))throw Error('请明确说明要继续的任务名称');
@@ -28,10 +30,12 @@ export async function recoverQuotaTasks(context,{apps,makeClient=createAppServer
  let desktopMatches=found.matches,feishuMatches=scope==='codex'?[]:feishuCandidates(app.bot.quotaQueue,context.sourceId,context.senderId);
  if(!needle&&hint.length>=2){const hasNamedCandidate=[...desktopMatches,...feishuMatches].some(x=>normalize(x.title).includes(hint));if(hasNamedCandidate)needle=hint;else throw Error('没有找到对应的任务，请说明任务名称');}
  if(needle){desktopMatches=desktopMatches.filter(x=>{const n=normalize(x.title);return n&&(n.includes(needle)||needle.includes(n));});feishuMatches=feishuMatches.filter(x=>normalize(x.title).includes(needle));if(desktopMatches.length>1||feishuMatches.length>1)throw Error('找到多个名称相近的任务，请再说清楚是哪一个');if(!desktopMatches.length&&!feishuMatches.length)throw Error('没有找到符合该名称、因额度暂停的任务');}
- const desktop=scope==='feishu'?{added:0,existing:0}:app.appQuotaQueue.enqueue(desktopMatches,{ownerId:context.senderId,chatId:context.scope.chat,requestId:context.sourceId,immediate:true});
+ if(notBefore&&desktopMatches.length!==1)throw Error('指定时间时请明确唯一的 Codex App 任务，未启动任务');
+ if(notBefore&&Object.values(app.store.data.codexAppRetries||{}).some(j=>j.ownerId===context.senderId&&j.threadId===desktopMatches[0].threadId&&['running','needs_review'].includes(j.status)))throw Error('该任务正在运行或等待核对，无法保证按指定时间启动');
+ const desktop=scope==='feishu'?{added:0,existing:0}:app.appQuotaQueue.enqueue(desktopMatches,{ownerId:context.senderId,chatId:context.scope.chat,requestId:context.sourceId,immediate:true,notBefore});
  const feishu=scope==='codex'?{restarted:0,pending:0,review:0}:app.bot.quotaQueue.restartSafe({messageIds:feishuMatches.map(x=>x.id),excludeMessageId:context.sourceId,immediate:true});
  if(desktop.added||desktop.ready||feishu.restarted||feishu.ready)kick(()=>void app.bot.quotaQueue.tick().catch(()=>{}));
- return {scope,scanned:found.scanned,codex:{...desktop,candidates:desktopMatches.map(x=>safeTitle(x.title))},feishu,intervalMinutes:30,maxHours:5,note:'模型可用时先尝试继续；若仍因额度失败，每半小时重试，最多五小时。可能已有副作用的任务先核对；登记不代表完成。'};
+ return {scope,scanned:found.scanned,notBefore:notBefore?new Date(notBefore).toISOString():null,codex:{...desktop,candidates:desktopMatches.map(x=>safeTitle(x.title))},feishu,intervalMinutes:30,maxHours:5,note:'模型可用时先尝试继续；若仍因额度失败，每半小时重试，最多五小时。可能已有副作用的任务先核对；登记不代表完成。'};
 }
 export const recoverAllQuotaTasks=(context,deps)=>recoverQuotaTasks(context,deps,{scope:'both'});
 

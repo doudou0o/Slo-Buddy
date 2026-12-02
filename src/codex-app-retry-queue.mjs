@@ -8,16 +8,16 @@ export class CodexAppRetryQueue {
   Object.assign(this,{store,inspect,dispatch,reconcileQuota,notify,clock,intervalMs,maxAgeMs,maxAttempts,maxConcurrent});this.running=false;store.data.codexAppRetries??={};
   for(const job of Object.values(store.data.codexAppRetries))if(job.status==='running'||(job.status==='pending'&&job.queueVersion!==1)){job.status='needs_review';job.reason='迁移或重启后的状态需要先核对';}store.save();
  }
- enqueue(matches,{ownerId,chatId,requestId,immediate=false}){
+ enqueue(matches,{ownerId,chatId,requestId,immediate=false,notBefore=0}){
   if(!ownerId||!chatId||!requestId||!Array.isArray(matches))throw Error('缺少已验证的本人请求');
   if(matches.some(match=>!match?.threadId||!match?.turnId))throw Error('候选会话缺少标识');
   let added=0,existing=0,ready=0;const jobs=this.store.data.codexAppRetries;
   for(const match of matches){
    const id=crypto.createHash('sha256').update(ownerId+'\0'+match.threadId+'\0'+match.turnId).digest('hex');
    const active=Object.values(jobs).find(j=>j.ownerId===ownerId&&j.threadId===match.threadId&&['pending','running','needs_review'].includes(j.status));
-   if(active){existing++;if(immediate&&active.status==='pending'&&active.nextAt>this.clock()){active.nextAt=this.clock();if(active.attempts===0&&!active.initialImmediate){active.attemptLimit=(active.attemptLimit||this.maxAttempts)+1;active.initialImmediate=true;}ready++;}continue;}
+   if(active){existing++;if(immediate&&active.status==='pending'&&(active.nextAt>this.clock()||notBefore>this.clock())){active.nextAt=Math.max(this.clock(),notBefore||0);if(notBefore>this.clock()&&active.attempts===0)active.createdAt=notBefore;if(active.attempts===0&&!active.initialImmediate){active.attemptLimit=(active.attemptLimit||this.maxAttempts)+1;active.initialImmediate=true;}if(active.nextAt<=this.clock())ready++;}continue;}
    if(jobs[id]&&['pending','running','needs_review','completed'].includes(jobs[id].status)){existing++;continue;}
-   jobs[id]={id,threadId:match.threadId,failedTurnId:match.turnId,title:match.title||null,ownerId,chatId,requestId,createdAt:this.clock(),nextAt:this.clock()+(immediate?0:this.intervalMs),attempts:0,queueVersion:1,attemptLimit:this.maxAttempts+(immediate?1:0),initialImmediate:immediate,status:'pending'};added++;
+   const start=Math.max(this.clock(),notBefore||0);jobs[id]={id,threadId:match.threadId,failedTurnId:match.turnId,title:match.title||null,ownerId,chatId,requestId,createdAt:start,nextAt:start+(immediate?0:this.intervalMs),attempts:0,queueVersion:1,attemptLimit:this.maxAttempts+(immediate?1:0),initialImmediate:immediate,status:'pending'};added++;
   }
   this.store.save();return ready?{added,existing,ready}:{added,existing};
  }
