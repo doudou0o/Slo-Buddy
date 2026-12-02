@@ -12,6 +12,7 @@ test('host commands route the answer to review and host permission revocation st
   return {startThread:x=>{
    opts=x;
    return {runStreamed:async()=>({events:(async function*(){
+    yield {type:'thread.started',thread_id:'previous-private-thread'};
     yield {type:'item.started',item:{type:'command_execution',id:'1'}};
     if(revoke)c.groupAccess[0].ownerRuntimeEnabled=false;
     yield {type:'item.completed',item:{type:'agent_message',text:'result'}};
@@ -20,7 +21,8 @@ test('host commands route the answer to review and host permission revocation st
   }};
  };
  const agent=createAgent('test','token',{loadSettings:()=>c,syncAuth:()=>{},makeCodex});const input={chatType:'group',chatId:'group',sender:owner};
- const r=await agent.run('task',input);assert.equal(r.ownerHostReview,true);assert.equal(r.text,'result');assert.equal(opts.workingDirectory,dir);assert.equal(opts.sandboxMode,'danger-full-access');assert.equal(options.config.mcp_servers.buddy.env.BUDDY_OWNER_HOST,'true');
+ const r=await agent.run('task',{...input,threadId:'previous-private-thread'});assert.equal(r.ownerHostReview,true);assert.equal(r.text,'result');assert.equal(opts.workingDirectory,dir);assert.equal(opts.sandboxMode,'danger-full-access');assert.equal(options.config.mcp_servers.buddy.env.BUDDY_OWNER_HOST,'true');
+ assert.equal((await agent.run('again',{...input,threadId:'previous-private-thread'})).ownerHostReview,true);
  revoke=true;await assert.rejects(agent.run('task',input),/授权已变化/);
 });
 test('host runtime MCP does not expose side-effect tools before review',async t=>{
