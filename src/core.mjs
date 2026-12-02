@@ -1,4 +1,4 @@
-import {naturalReviewApproval} from './group-review.mjs';
+import {naturalReviewApproval,naturalReviewOrdinal} from './group-review.mjs';
 import {asQuotaError,quotaMessage} from './quota-errors.mjs';
 import {startTask,recordOperation,finishTask,formatTask} from './task-records.mjs';
 import {ProgressReporter} from './progress.mjs';
@@ -174,7 +174,7 @@ export class Bot {
     this.store.data.chats ??= {}; this.store.data.chats[m.chat_id] = { type: m.chat_type };
     if(m.thread_id){this.store.data.topics??={};this.store.data.topics[m.thread_id]={chatId:m.chat_id,rootMessageId:m.root_id||m.message_id};}
     this.store.save();
-    if(owner&&m.chat_type==='p2p'&&!quotaRetry&&!quotaReviewApproved&&m.message_type==='text'&&naturalReviewApproval(text)&&this.groupReviews){
+    if(owner&&m.chat_type==='p2p'&&!quotaRetry&&!quotaReviewApproved&&m.message_type==='text'&&(naturalReviewApproval(text)||naturalReviewOrdinal(text))&&this.groupReviews){
       const ctx={scope:{app:this.appId,type:'private',chat:m.chat_id},owner:true,senderType:'user',senderId:user,originalText:text};
       if(this.groupReviews.list(ctx).length){try{await this.groupReviews.approveNatural(ctx);await reply('已按确认发送到原群。');}catch(error){await reply(error.message);}return;}
     }
