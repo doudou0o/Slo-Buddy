@@ -38,7 +38,7 @@ export async function recoverQuotaTasks(context,{apps,makeClient=createAppServer
  const desktop=scope==='feishu'?{added:0,existing:0}:app.appQuotaQueue.enqueue(desktopMatches,{ownerId:context.senderId,chatId:context.scope.chat,requestId:context.sourceId,immediate:true,notBefore});
  const feishu=scope==='codex'?{restarted:0,pending:0,review:0}:app.bot.quotaQueue.restartSafe({messageIds:feishuMatches.map(x=>x.id),excludeMessageId:context.sourceId,immediate:true});
  if(desktop.added||desktop.ready||feishu.restarted||feishu.ready)kick(()=>void app.bot.quotaQueue.tick().catch(()=>{}));
- return {scope,scanned:found.scanned,notBefore:notBefore?new Date(notBefore).toISOString():null,codex:{...desktop,candidates:desktopMatches.map(x=>safeTitle(x.title))},feishu,intervalMinutes:30,maxHours:5,note:'模型可用时先尝试继续；若仍因额度失败，每半小时重试，最多五小时。可能已有副作用的任务先核对；登记不代表完成。'};
+ return {scope,scanned:found.scanned,notBefore:notBefore?new Date(notBefore).toISOString():null,codex:{...desktop,candidates:desktopMatches.map(x=>safeTitle(x.title))},feishu,intervalMinutes:30,maxHours:5,note:notBefore?'不会早于指定时间尝试；若仍因额度失败，每半小时重试，最多五小时。可能已有副作用的任务先核对；登记不代表完成。':'模型可用时先尝试继续；若仍因额度失败，每半小时重试，最多五小时。可能已有副作用的任务先核对；登记不代表完成。'};
 }
 export const recoverAllQuotaTasks=(context,deps)=>recoverQuotaTasks(context,deps,{scope:'both'});
 
