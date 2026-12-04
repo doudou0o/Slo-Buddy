@@ -3,6 +3,7 @@ import {validateCardArgs} from './cards.mjs';
 import crypto from 'node:crypto';
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const naturalReviewApproval=text=>/^(?:(?:好|好的|嗯|没问题)[，,\s]*)?(?:(?:不需要|不用|不必|无需)(?:修改|调整|改动|改了)[，,\s]*)?(?:确认发送|可以发|发|发送|发吧|发出去|可以发送|发送吧|同意发送|发到群里吧)[。！!\s]*$/.test(String(text||'').trim());
+export const naturalReviewExecution=text=>/^(?:(?:好|好的|嗯)[，,\s]*)?(?:确认执行|可以执行|执行吧|执行|确认归档|归档吧|确认写入|写入吧)[。！!\s]*$/.test(String(text||'').trim());
 export const naturalReviewCancel=text=>/^(?:请|好[，, ]*)?(?:取消(?:这份|这条|本次)?审核|这份(?:审核)?(?:不发|取消)|这条(?:审核)?(?:不发|取消))[吧。！!\s]*$/.test(String(text||'').trim());
 export const naturalReviewOrdinal=text=>{const m=String(text||'').trim().match(/^(?:请|好[，, ]*)?(?:发|发送|确认发送)第([一二三123])份(?:吧)?[。！!\s]*$/);return m?({'一':1,'二':2,'三':3,'1':1,'2':2,'3':3}[m[1]]):null};
 export const naturalReviewQuotedText=text=>{const m=String(text||'').trim().match(/^(?:请)?(?:发送|发)(?:包含|提到)?[“\"]([^”\"\n]{2,200})[”\"](?:的那份|那份|这份|吧)[。！!\s]*$/);return m?.[1]||null};
@@ -140,6 +141,14 @@ export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,
   cancelNatural(ctx){if(!privateOwner(ctx)||!naturalReviewCancel(ctx.originalText))throw Error('请明确取消审核');const all=Object.values(reviews()).filter(d=>d.app===app&&d.owner===ctx.senderId&&d.privateChat===ctx.scope.chat&&now()-d.createdAt<=86400000).sort((a,b)=>b.createdAt-a.createdAt),pending=all.filter(d=>d.status==='pending');if(pending.length!==1||all[0]?.id!==pending[0].id||all.filter(d=>d.createdAt===pending[0].createdAt).length!==1)throw Error('待审核内容不唯一或最近一份已处理，请提供审核编号');return this.cancel({...ctx,originalText:'取消审核 '+pending[0].id},pending[0].id);},
   cancel(ctx,id){if(!privateOwner(ctx)||String(ctx.originalText||'').trim()!=='取消审核 '+id)throw Error('请由本人在私聊明确取消审核编号');const d=reviews()[id];if(!d||d.app!==app||d.owner!==ctx.senderId||d.privateChat!==ctx.scope.chat||d.status!=='pending')throw Error('审核稿不存在、已处理或状态不明');d.status='cancelled';store.save();return {cancelled:true,id};},
   acknowledgeUncertain(ctx,id){if(!privateOwner(ctx)||String(ctx.originalText||'').trim()!=='已核对 '+id)throw Error('请由本人在私聊明确说明已核对编号');const d=reviews()[id];if(!d||d.app!==app||d.owner!==ctx.senderId||d.privateChat!==ctx.scope.chat||!['uncertain','partial'].includes(d.status))throw Error('没有找到状态不明或部分完成的审核记录');d.status='acknowledged';store.save();return {acknowledged:true,id};},
+  async approveExecutionNatural(ctx){
+   if(!privateOwner(ctx)||!naturalReviewExecution(ctx.originalText))throw Error('请明确确认执行');
+   const all=Object.values(reviews()).filter(d=>d.app===app&&d.owner===ctx.senderId&&d.privateChat===ctx.scope.chat&&now()-d.createdAt<=86400000).sort((a,b)=>b.createdAt-a.createdAt),pending=all.filter(d=>d.status==='pending');
+   if(pending.length!==1||all[0]?.id!==pending[0]?.id||all.filter(d=>d.createdAt===pending[0].createdAt).length!==1)throw Error('待审核内容不唯一或最近一份已处理，请提供审核编号');
+   const d=pending[0];if(!['archive','document'].includes(d.kind))throw Error('该审核需按预览中的方式确认');
+   const text=String(ctx.originalText||'');if((/归档/.test(text)&&d.kind!=='archive')||(/写入/.test(text)&&d.kind!=='document'))throw Error('确认的操作与审核内容不一致');
+   return this.approve({...ctx,originalText:'确认执行 '+d.id},d.id);
+  },
   async approveNatural(ctx){
    if(!privateOwner(ctx)||(!naturalReviewApproval(ctx.originalText)&&!naturalReviewOrdinal(ctx.originalText)))throw Error('请明确确认发送');
    const all=Object.values(reviews()).filter(d=>d.app===app&&d.owner===ctx.senderId&&d.privateChat===ctx.scope.chat&&now()-d.createdAt<=86400000).sort((a,b)=>b.createdAt-a.createdAt);
