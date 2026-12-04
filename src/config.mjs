@@ -45,6 +45,7 @@ export function validate(c){
   if(g.webSearchEnabled!==undefined&&typeof g.webSearchEnabled!=='boolean')throw Error('群网页搜索开关无效');
   if(g.memberRecurringReminders!==undefined&&typeof g.memberRecurringReminders!=='boolean')throw Error('群成员周期提醒开关无效');
   if(g.reminderVisibility!==undefined&&!['own','topic','group'].includes(g.reminderVisibility))throw Error('群提醒可见范围无效');
+  if(g.oneTimeReminderMentionPolicy!==undefined&&!['requester','explicit'].includes(g.oneTimeReminderMentionPolicy))throw Error('单次提醒提及策略无效');
   if(g.memberRecurringReminders===true&&Array.isArray(g.skills)&&!g.skills.includes('reminders'))throw Error('开启群成员周期提醒须同时授权 reminders 技能');
   if(g.localSkillDirectories!==undefined&&(!Array.isArray(g.localSkillDirectories)||g.localSkillDirectories.length>20||g.localSkillDirectories.some(p=>typeof p!=='string'||!path.isAbsolute(p)||path.normalize(p)!==p||p.length>4096||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(path.basename(p)))||new Set(g.localSkillDirectories.map(p=>path.basename(p))).size!==g.localSkillDirectories.length))throw Error('群本地 Skill 目录无效或名称重复');
   if(g.localSkillScripts!==undefined&&(!Array.isArray(g.localSkillScripts)||g.localSkillScripts.length>20||g.localSkillScripts.some(x=>!x||typeof x.skill!=='string'||!(g.localSkillDirectories||[]).some(p=>path.basename(p)===x.skill)||typeof x.script!=='string'||!/^scripts\/[a-zA-Z0-9_-]+\.py$/.test(x.script))||new Set(g.localSkillScripts.map(x=>JSON.stringify([x.skill,x.script]))).size!==g.localSkillScripts.length))throw Error('群 Skill 脚本授权无效');
