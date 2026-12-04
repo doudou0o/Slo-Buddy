@@ -2,7 +2,7 @@ import {ensureNewFilePrivacy} from './document-privacy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-export function archiveTarget(config,appId,chatId){return config.imageArchives?.find(x=>x.app===appId&&x.chatId===chatId)?.folderToken||'';}
+export function archiveTarget(config,appId,chatId){const rows=config.imageArchives||[],matches=rows.filter(x=>x.app===appId&&x.chatId===chatId);if(matches.length>1)throw Error('本群图片归档配置重复');const folder=matches[0]?.folderToken||'';if(folder&&rows.some(x=>(x.app!==appId||x.chatId!==chatId)&&x.folderToken===folder))throw Error('图片归档文件夹已配置给其他群');return folder;}
 function keys(message){
  if(!['image','post','interactive'].includes(message.msg_type))return [];
  const found=new Set(),walk=v=>{if(!v||typeof v!=='object')return;if(v.image_key)found.add(v.image_key);if(v.img_key)found.add(v.img_key);Object.values(v).forEach(walk);};
