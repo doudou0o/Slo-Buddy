@@ -14,6 +14,14 @@ export async function archiveImages({api,chatId,topicId='',pageToken=''}){
  const r=await api.request('/im/v1/messages?'+q),messages=(r.items||[]).filter(m=>m.chat_id===chatId&&(m.thread_id||'')===topicId);
  return {images:messages.flatMap((m,n)=>keys(m).map(image_key=>({message_id:m.message_id,image_key,created_at:m.create_time,context:messages.slice(Math.max(0,n-1),n+4).reverse().map(x=>({message_id:x.message_id,text:caption(x)}))}))),has_more:!!r.has_more,page_token:r.page_token||''};
 }
+export async function previewArchiveImage({api,folderToken,chatId,topicId='',messageId,imageKey='',title}){
+ if(!folderToken)throw Error('当前群未配置共享图片目录');
+ const name=String(title||'').normalize('NFC').replace(/[\x00-\x1f/\\:*?"<>|]/g,'_').trim().slice(0,70);
+ if(!name||name==='.'||name==='..')throw Error('请提供简短图片名称');
+ const response=await api.request('/im/v1/messages/'+encodeURIComponent(messageId));const message=response.items?.find(x=>x.message_id===messageId&&x.chat_id===chatId&&(x.thread_id||'')===topicId);
+ if(!message)throw Error('只能保存当前会话或话题中的图片');const available=keys(message),key=imageKey||(available.length===1?available[0]:'');
+ if(!available.includes(key))throw Error('请选择消息中真实存在的图片 image_key');return {messageId,imageKey:key,title:name,folderToken};
+}
 export async function saveArchiveImage({api,root,appId,sourceId,folderToken,chatId,topicId='',messageId,imageKey,title,authorize=()=>{}}){
  if(!folderToken)throw Error('当前群未配置共享图片目录');
  if(!appId||!sourceId)throw Error('缺少请求来源，不能安全归档图片');
