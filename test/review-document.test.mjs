@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {appendReviewedDocument,reviewDocumentTarget} from '../src/review-document.mjs';
+function fixture(){
+ const policy={documentRead:true,documentWrite:true,allowAllDocuments:false,allowedDocuments:['doc'],allowedFolders:[]};
+ const config={policies:{group:policy},groupAccess:[{app:'main',chat:'group',membersMode:'owner',admins:[],members:[],bots:[],policy}]};
+ const ctx={scope:{app:'main',chat:'group',type:'group'},senderId:'owner'},calls=[];let revoked=false;
+ const api={readDocument:async id=>{calls.push('read');return {document_id:id,content:'old'}},appendDocument:async(id,text)=>{calls.push('append');return {block_ids:text.split('\n').map((_,i)=>'b'+i)}},request:async route=>{if(route.includes('/permissions/')){calls.push('privacy');return {permission_public:{link_share_entity:'closed'}}}calls.push('block');const id=route.split('/').at(-1),line=id==='b0'?'one':'two';return {block:{block_id:id,parent_id:'doc',block_type:2,text:{elements:[{text_run:{content:line}}]}}}}};
+ return {config,ctx,calls,api,options:{api,loadConfig:()=>config,ctx,document:'doc',content:'one\ntwo',stillAuthorized:()=>!revoked},revoke:()=>{revoked=true}};
+}
+test('reviewed document append reads live content and verifies exact returned blocks',async()=>{const f=fixture();assert.equal(reviewDocumentTarget(()=>f.config,f.ctx,'doc'),'doc');assert.equal((await appendReviewedDocument(f.options)).verified,true);assert.deepEqual(f.calls,['privacy','read','privacy','append','block','block']);});
+test('document review requires live authorization and closed link sharing',async()=>{const f=fixture();f.config.policies.group.documentWrite=false;await assert.rejects(appendReviewedDocument(f.options),/权限|禁止/);assert.deepEqual(f.calls,[]);f.config.policies.group.documentWrite=true;f.api.request=async()=>({permission_public:{link_share_entity:'open'}});await assert.rejects(appendReviewedDocument(f.options),/链接分享/);assert.deepEqual(f.calls,[]);});
+test('revocation after reading stops the write; wrong returned content is not verified',async()=>{const f=fixture();f.api.readDocument=async()=>{f.revoke();return {content:'old'}};await assert.rejects(appendReviewedDocument(f.options),/授权/);assert.deepEqual(f.calls,['privacy']);const g=fixture(),request=g.api.request;g.api.request=async r=>r.includes('/blocks/')?{block:{block_id:'b0',parent_id:'doc',block_type:2,text:{elements:[{text_run:{content:'wrong'}}]}}}:request(r);await assert.rejects(appendReviewedDocument(g.options),/回读不一致/);});
