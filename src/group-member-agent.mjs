@@ -23,7 +23,7 @@ function imageBytes(appRoot,appId,chatId,images){
  });
 }
 function createBroker({appId,brokerToken,options,settings}){
- const env={...process.env,BUDDY_REQUEST_PLAN:'true',BUDDY_SCHEDULED:'false',BUDDY_OWNER:'false',BUDDY_APP:appId,BUDDY_CHAT_ID:options.chatId,BUDDY_CHAT_TYPE:'group',BUDDY_TOPIC_ID:options.topicId||'',BUDDY_REPLY_MESSAGE_ID:options.replyToMessageId||'',BUDDY_MEMORY_CONTEXT:options.memoryContext||'',BUDDY_CENTER_PORT:String(options.toolPort||settings.port),BUDDY_SENDER_TYPE:options.sender.type,BUDDY_BROWSER_ALLOWED:'false',BUDDY_USER_ID:options.sender.id,BUDDY_BROKER_TOKEN:brokerToken};
+ const env={...process.env,BUDDY_REQUEST_PLAN:'true',BUDDY_SCHEDULED:'false',BUDDY_OWNER:'false',BUDDY_APP:appId,BUDDY_CHAT_ID:options.chatId,BUDDY_CHAT_TYPE:'group',BUDDY_TOPIC_ID:options.topicId||'',BUDDY_REPLY_MESSAGE_ID:options.replyToMessageId||'',BUDDY_SOURCE_MESSAGE_ID:options.messageId||'',BUDDY_MEMORY_CONTEXT:options.memoryContext||'',BUDDY_CENTER_PORT:String(options.toolPort||settings.port),BUDDY_SENDER_TYPE:options.sender.type,BUDDY_BROWSER_ALLOWED:'false',BUDDY_USER_ID:options.sender.id,BUDDY_BROKER_TOKEN:brokerToken};
  const transport=new StdioClientTransport({command:process.execPath,args:[path.join(root,'src/feishu-mcp.mjs')],env});
  const client=new Client({name:'everbuddy-group-broker',version:'1'});
  return {connect:()=>client.connect(transport),list:async()=>(await client.listTools()).tools,call:(name,args)=>client.callTool({name,arguments:args}),close:()=>client.close()};
