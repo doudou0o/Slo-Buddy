@@ -1,3 +1,4 @@
+import {decideGroupSend} from './group-send-intent.mjs';
 import {validateCardArgs} from './cards.mjs';
 import crypto from 'node:crypto';
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -10,7 +11,7 @@ const fingerprint=d=>digest([d.id,d.app,d.owner,d.privateChat,d.group,d.topic,d.
 
 // One app-local queue. Network effects are recorded before attempting delivery;
 // a crash or unverifiable receipt always requires manual reconciliation.
-export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,authorizeProvenance=()=>false,authorizeImage=()=>false,sendPrivate,sendGroup,inspectImage,sendPrivateImage,sendGroupImage,sendGroupCard,previewSchedule,commitSchedule,groupLabelFor=group=>group,now=Date.now}){
+export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,authorizeProvenance=()=>false,authorizeImage=()=>false,sendPrivate,sendGroup,inspectImage,sendPrivateImage,sendGroupImage,sendGroupCard,previewSchedule,commitSchedule,classifySend=null,groupLabelFor=group=>group,now=Date.now}){
  store.data.groupDirectDeliveries??={};for(const d of Object.values(store.data.groupDirectDeliveries))if(d.status==='sending')d.status='uncertain';
  store.data.groupReviews??={};for(const d of Object.values(store.data.groupReviews))if(['preview_sending','sending','revising'].includes(d.status))d.status='uncertain';store.save();
  const reviews=()=>store.data.groupReviews;
@@ -51,13 +52,21 @@ export function createGroupReviewQueue({store,app,privateChatFor,authorizeGroup,
   },
   async sendDirectFromPrivate(ctx,{group,content,stillValid=()=>true}){
    if(!privateOwner(ctx)||ctx.scheduled||!ctx.sourceId)throw Error('仅本人私聊可以直接发送群消息');
-   const request=String(ctx.originalText||'');if(typeof group!=='string'||!group||!(store.data.groups||[]).includes(group))throw Error('目标群未登记或未授权');
-   if(!/(发|发送|转告|告诉|通知)/.test(request)||/(不要|别|先别|暂不|审核|预览|先.{0,8}(?:看|确认|同意)|确认(?:后|再)|不发)/.test(request))throw Error('请明确要求直接发送');
-   if(typeof content!=='string'||!content.trim()||content.length>12000||unsafe(content)||(!request.includes(content)&&!/(整理|总结|概括|提炼|润色|改写|写一|生成)/.test(request)))throw Error('请明确提供原文或要求整理，内容不得含凭证');
+   const request=String(ctx.originalText||'');if(/(?:不要|别|先别|暂不|无需|不必).{0,10}(?:发|发送|转告)|(?:先|需要|请).{0,8}(?:审核|预览|确认).{0,8}(?:发|发送)/.test(request))throw Error('本人要求暂不发送或先审核');if(typeof group!=='string'||!group||!(store.data.groups||[]).includes(group))throw Error('目标群未登记或未授权');
+   if(typeof content!=='string'||!content.trim()||content.length>12000||unsafe(content))throw Error('发送内容无效或疑似含凭证');
    const targets=(await this.listTargets(ctx,{stillValid})).groups,chosen=targets.find(x=>x.id===group);if(!chosen)throw Error('目标群未授权');
-   const byId=/^oc_[A-Za-z0-9]+$/.test(group)&&request.includes(group);if(!byId&&(!request.includes(chosen.name)||targets.filter(x=>request.includes(x.name)).length!==1||targets.filter(x=>x.name===chosen.name).length!==1))throw Error('群名称不明确，请明确指定唯一目标');
+   if(classifySend){
+    const candidates=targets.map(x=>({groupId:x.id,label:x.name,slug:x.id,aliases:[x.name]}));const decision=await decideGroupSend({ctx,group,content,groups:candidates,classify:classifySend});if(!decision)throw Error('无法确认目标群或发送内容符合你的要求，请说明目标和内容后重试');
+    if(!stillValid()||!privateOwner(ctx)||String(await groupLabelFor(group)||group)!==chosen.name)throw Error('群名称或本人授权已变化，请重新确认');
+    const retry=/^(?:请)?(?:重试|再试(?:一次|一下)?|重新发送)[。！!\s]*$/.test(request.trim());const contentDigest=digest(content);
+    if(retry&&Object.values(store.data.groupDirectDeliveries||{}).some(d=>d.owner===ctx.senderId&&d.privateChat===ctx.scope.chat&&d.group===group&&d.contentDigest===contentDigest&&['sending','sent','uncertain'].includes(d.status)))throw Error('相同内容已有发送记录或状态不明，请先核查群消息');
+   }else{
+    if(!/(发|发送|转告|告诉|通知)/.test(request)||/(不要|别|先别|暂不|审核|预览|先.{0,8}(?:看|确认|同意)|确认(?:后|再)|不发)/.test(request))throw Error('请明确要求直接发送');
+    if(!request.includes(content)&&!/(整理|总结|概括|提炼|润色|改写|写一|生成)/.test(request))throw Error('请明确提供原文或要求整理，内容不得含凭证');
+    const byId=/^oc_[A-Za-z0-9]+$/.test(group)&&request.includes(group);if(!byId&&(!request.includes(chosen.name)||targets.filter(x=>request.includes(x.name)).length!==1||targets.filter(x=>x.name===chosen.name).length!==1))throw Error('群名称不明确，请明确指定唯一目标');
+   }
    const destination={scope:{app,chat:group,type:'group',topic:''},owner:true,senderType:'user',senderId:ctx.senderId,sourceId:ctx.sourceId};if(!stillValid()||!privateOwner(ctx)||!groupOwner(destination))throw Error('本人或群授权已变化');
-   store.data.groupDirectDeliveries??={};const id='direct-'+digest([app,ctx.senderId,ctx.sourceId]).slice(0,24),all=store.data.groupDirectDeliveries;if(all[id])throw Error('此发送请求已处理或状态不明，请勿重复');all[id]={id,owner:ctx.senderId,group,status:'sending',createdAt:now()};store.save();
+   store.data.groupDirectDeliveries??={};const id='direct-'+digest([app,ctx.senderId,ctx.sourceId]).slice(0,24),all=store.data.groupDirectDeliveries;if(all[id])throw Error('此发送请求已处理或状态不明，请勿重复');all[id]={id,owner:ctx.senderId,privateChat:ctx.scope.chat,group,contentDigest:digest(content),status:'sending',createdAt:now()};store.save();
    try{const receipt=await sendGroup(group,content,id,{topic:'',sourceId:''});if(!receipt?.message_id||receipt.deliveryVerified!==true)throw Error('发送回执未核验');all[id].status='sent';all[id].messageId=receipt.message_id;store.save();return {sent:true,group:chosen.name,message_id:receipt.message_id,verification:'verified'};}catch{all[id].status='uncertain';store.save();throw Error('群消息发送状态未确认，请先核查，勿重复发送');}
   },
   async prepareFromPrivate(ctx,{group,content,stillValid=()=>true}){
