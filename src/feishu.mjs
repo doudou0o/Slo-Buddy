@@ -108,10 +108,14 @@ export class Feishu {
     const image = message.message_type === 'image';
     const key = image ? body.image_key : body.file_key;
     if (!key) throw new Error('消息缺少附件标识');
-    const data = await this.request(`/im/v1/messages/${encodeURIComponent(message.message_id)}/resources/${encodeURIComponent(key)}?type=${image ? 'image' : 'file'}`, { binary: true });
-    signal?.throwIfAborted();
     const dir = incomingScope(this.root,this.scopeApp,message.chat_id);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const cacheable=image&&message.chat_type==='group'&&message.message_id;
+    const cache=cacheable?path.join(dir,'group-image-cache-'+crypto.createHash('sha256').update(message.message_id+'\0'+key).digest('hex')+'.bin'):null;
+    let data,fromCache=false;try{data=await this.request(`/im/v1/messages/${encodeURIComponent(message.message_id)}/resources/${encodeURIComponent(key)}?type=${image?'image':'file'}`,{binary:true});}
+    catch(error){signal?.throwIfAborted();if(!cache)throw error;let fd;try{fd=fs.openSync(cache,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);const st=fs.fstatSync(fd);if(!st.isFile()||st.nlink!==1||Date.now()-st.mtimeMs>7200000)throw error;data=fs.readFileSync(fd);fromCache=true;}catch{throw error}finally{if(fd!==undefined)fs.closeSync(fd)}}
+    signal?.throwIfAborted();
+    if(cache&&!fromCache){const tmp=cache+'.'+crypto.randomUUID()+'.tmp';try{fs.writeFileSync(tmp,data,{mode:0o600,flag:'wx'});fs.renameSync(tmp,cache)}catch{/* A failed cache must not hide a successful download. */}finally{try{fs.unlinkSync(tmp)}catch{}}}
     const name = path.basename(body.file_name || 'image.png').replace(/[^\p{L}\p{N}._-]/gu, '_').slice(-100);
     const file = path.join(dir, `${crypto.randomUUID()}-${name}`);
     fs.writeFileSync(file, data, { mode: 0o600, flag: 'wx' });

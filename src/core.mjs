@@ -74,9 +74,10 @@ export class Bot {
     }
     const directReply=sender.sender_type==='user'&&this.store.data.groups?.includes(m.chat_id)&&this.shouldReply({message:m,sender});
     if (!directReply && m.chat_type === 'group' && (!this.botOpenId || !m.mentions?.some(mention => mention.id?.open_id === this.botOpenId))) {
-      if(sender.sender_type==='user'&&this.store.data.groups?.includes(m.chat_id)&&['image','post'].includes(m.message_type)){
+      if(this.store.data.groups?.includes(m.chat_id)&&['image','post'].includes(m.message_type)&&(m.message_type==='image'||String(m.content||'').includes('image_key'))){
         this.store.data.recentMedia??={};const entries=this.store.data.recentMedia[m.chat_id]||[];
-        this.store.data.recentMedia[m.chat_id]=[...entries.filter(x=>x.message.message_id!==m.message_id&&Date.now()-x.at<300000),{at:Date.now(),sender:user,message:m}].slice(-10);this.store.save();
+        this.store.data.recentMedia[m.chat_id]=[...entries.filter(x=>x.message.message_id!==m.message_id&&Date.now()-x.at<7200000),{at:Date.now(),sender:user,message:m}].slice(-30);this.store.save();
+        if(this.prepareMedia){const task=Promise.resolve().then(()=>this.prepareMedia(m,AbortSignal.timeout(30000))).catch(()=>this.log('group_media_cache_failed',{chatId:m.chat_id,messageId:m.message_id})).finally(()=>this.pending.delete(task));this.pending.add(task);}
       }
       return;
     }
