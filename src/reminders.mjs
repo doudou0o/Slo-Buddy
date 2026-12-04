@@ -23,10 +23,12 @@ export function reminderAction({context,action,args={},load,save,state={},target
  if(!senderId||senderType==='bot')throw Error('定时提醒仅向当前真人用户开放');
  const config=load();
  const scoped=j=>j.reminder&&j.app===scope.app&&j.chatId===scope.chat&&(j.topicId||'')===(scope.topic||'')&&j.reminder.senderId===senderId;
- const describe=j=>({id:j.id,text:j.prompt,run_at:j.runAt,...(j.reminder?.recurring?{cron:j.cron,next_at:state[j.id]?.nextAt||null,mentions:j.mentions||[]}:{}),timezone:j.timezone,status:!j.enabled?'cancelled':state[j.id]?.status||'pending',topic_id:j.topicId||''});
+ const describe=j=>({id:j.id,text:j.prompt,run_at:j.runAt,...((j.reminder?.recurring||((j.legacyReminder||j.migrationGuard?.type==='group-reminder')&&!j.runAt))?{cron:j.cron,next_at:state[j.id]?.nextAt||null,mentions:j.mentions||[]}:{}),timezone:j.timezone,status:!j.enabled?'cancelled':state[j.id]?.status||'pending',topic_id:j.topicId||''});
  if(action==='list'){
   const visibility=scope.type==='group'?config.groupAccess?.find(g=>g.app===scope.app&&g.chat===scope.chat)?.reminderVisibility||'own':'own';
-  const visible=j=>{if(j.app!==scope.app||j.chatId!==scope.chat)return false;if(visibility==='own')return scoped(j);if(!(j.reminder||j.migrationGuard?.type==='group-reminder'))return false;return visibility==='group'||(j.topicId||'')===(scope.topic||'')};
+  const visible=j=>{if(j.app!==scope.app||j.chatId!==scope.chat)return false;
+   if(scope.type==='private'&&j.legacyReminder?.origin==='private-reminder')return context.owner===true&&(j.topicId||'')===(scope.topic||'');
+   if(visibility==='own')return scoped(j);if(!(j.reminder||j.legacyReminder?.origin==='group-reminder'||j.migrationGuard?.type==='group-reminder'))return false;return visibility==='group'||(j.topicId||'')===(scope.topic||'')};
   return {now:now.toISOString(),timezone:'Asia/Shanghai',visibility,reminders:config.schedules.filter(visible).map(describe).slice(-100)};
  }
  if(action==='cancel'){
