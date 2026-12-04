@@ -1,3 +1,4 @@
+import {ensureNewFilePrivacy} from './document-privacy.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -33,5 +34,5 @@ export async function saveArchiveImage({api,root,appId,sourceId,folderToken,chat
  const journalDir=path.join(root,'.private','image-archive-intents');fs.mkdirSync(journalDir,{recursive:true,mode:0o700});
  const operation=crypto.createHash('sha256').update(JSON.stringify([appId,chatId,topicId,sourceId,messageId,key])).digest('hex'),journal=path.join(journalDir,operation+'.json');
  try{fs.writeFileSync(journal,JSON.stringify({status:'started',at:new Date().toISOString()}),{flag:'wx',mode:0o600})}catch(error){if(error.code==='EEXIST')throw Error('此图片归档已执行或状态不明，请先核对，勿重复上传');throw error}
- try{const uploaded=await api.request('/drive/v1/files/upload_all',{method:'POST',body:form});if(!uploaded.file_token)throw Error('上传未返回文件标识');fs.writeFileSync(journal,JSON.stringify({status:'completed',file_token:uploaded.file_token,filename}),{mode:0o600});return {saved:true,filename,file_token:uploaded.file_token,folder_url:'https://www.feishu.cn/drive/folder/'+folderToken};}catch(error){throw Error('图片上传状态未确认，请先核对，勿重复上传',{cause:error});}
+ try{const uploaded=await api.request('/drive/v1/files/upload_all',{method:'POST',body:form});if(!uploaded.file_token)throw Error('上传未返回文件标识');fs.writeFileSync(journal,JSON.stringify({status:'privacy_pending',file_token:uploaded.file_token,filename}),{mode:0o600});await ensureNewFilePrivacy(api,uploaded.file_token);fs.writeFileSync(journal,JSON.stringify({status:'completed',file_token:uploaded.file_token,filename,privacy:'closed'}),{mode:0o600});return {saved:true,filename,file_token:uploaded.file_token,privacy:'closed',folder_url:'https://www.feishu.cn/drive/folder/'+folderToken};}catch(error){throw Error('图片上传或分享权限状态未确认，请先核对，勿重复上传',{cause:error});}
 }
