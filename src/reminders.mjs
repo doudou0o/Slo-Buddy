@@ -24,7 +24,11 @@ export function reminderAction({context,action,args={},load,save,state={},target
  const config=load();
  const scoped=j=>j.reminder&&j.app===scope.app&&j.chatId===scope.chat&&(j.topicId||'')===(scope.topic||'')&&j.reminder.senderId===senderId;
  const describe=j=>({id:j.id,text:j.prompt,run_at:j.runAt,...(j.reminder?.recurring?{cron:j.cron,next_at:state[j.id]?.nextAt||null,mentions:j.mentions||[]}:{}),timezone:j.timezone,status:!j.enabled?'cancelled':state[j.id]?.status||'pending',topic_id:j.topicId||''});
- if(action==='list')return {now:now.toISOString(),timezone:'Asia/Shanghai',reminders:config.schedules.filter(scoped).map(describe).slice(-100)};
+ if(action==='list'){
+  const visibility=scope.type==='group'?config.groupAccess?.find(g=>g.app===scope.app&&g.chat===scope.chat)?.reminderVisibility||'own':'own';
+  const visible=j=>{if(j.app!==scope.app||j.chatId!==scope.chat)return false;if(visibility==='own')return scoped(j);if(!(j.reminder||j.migrationGuard?.type==='group-reminder'))return false;return visibility==='group'||(j.topicId||'')===(scope.topic||'')};
+  return {now:now.toISOString(),timezone:'Asia/Shanghai',visibility,reminders:config.schedules.filter(visible).map(describe).slice(-100)};
+ }
  if(action==='cancel'){
   const j=config.schedules.find(j=>j.id===args.id&&scoped(j));if(!j)throw Error('提醒不存在或不属于你在当前会话/话题的提醒');
   if(j.reminder?.recurring?state[j.id]?.status==='running':state[j.id]?.onceClaimed||['running','completed','failed','skipped','interrupted'].includes(state[j.id]?.status))throw Error('提醒已开始处理或结束，不能取消');

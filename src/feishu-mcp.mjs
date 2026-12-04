@@ -119,7 +119,7 @@ if(process.env.BUDDY_CHAT_TYPE==='group'&&process.env.BUDDY_SENDER_TYPE!=='bot'&
 }
 if(!scheduled&&process.env.BUDDY_SENDER_TYPE!=='bot'&&process.env.BUDDY_MEMORY_CONTEXT&&process.env.BUDDY_BROKER_TOKEN){
  const reminder=async(action,args={})=>{const r=await fetch('http://127.0.0.1:'+(process.env.BUDDY_CENTER_PORT||config.port)+'/internal/reminders',{method:'POST',headers:{'Content-Type':'application/json','X-Buddy-Capability':process.env.BUDDY_BROKER_TOKEN},body:JSON.stringify({context:process.env.BUDDY_MEMORY_CONTEXT,action,args}),signal:AbortSignal.timeout(15000)});const v=await r.json();if(!r.ok)throw Error(v.error);return v;};
- tool('list_reminders','查询当前会话/话题中本人设置的提醒及服务当前时间。',{ },()=>reminder('list'),true);
+ tool('list_reminders','查询提醒及服务当前时间；群内可见范围由本群管理员配置，私聊仅本人。',{ },()=>reminder('list'),true);
  tool('create_reminder','仅真人明确要求时创建一次性提醒。原群话题到点@提出者；不允许指定其他收件人。时间含时区或延迟秒数二选一。',{text:z.string().min(1).max(1000),run_at:z.string().optional(),delay_seconds:z.number().int().min(10).max(31536000).optional()},a=>reminder('create',a));
  if(process.env.BUDDY_CHAT_TYPE==='group'&&config.groupAccess?.find(g=>g.app===app.id&&g.chat===process.env.BUDDY_CHAT_ID)?.memberRecurringReminders===true)tool('create_recurring_reminder','仅真人明确要求重复且本群管理员已授权时创建周期提醒；须明确五字段 cron 和 IANA 时区，提及对象只能来自本群已识别真人。',{text:z.string().min(1).max(1000),cron:z.string().min(1).max(100),timezone:z.string().min(1).max(100),mentions:z.array(z.string()).max(10).default([])},a=>reminder('createRecurring',a));
  tool('cancel_reminder','取消当前会话/话题本人的提醒；一次性提醒须尚未执行，周期提醒须不在运行中。先查询真实ID。',{id:z.string().min(1)},a=>reminder('cancel',a));
