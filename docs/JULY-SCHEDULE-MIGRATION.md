@@ -1,0 +1,59 @@
+# Agent July 定时任务迁移（开发版）
+
+`prepare-july-schedules.mjs` 把旧版 `message` 和已核验群身份的 `group-daily` 任务转换为 **禁用状态** 的新配置草案，不启动定时器、不写入正在运行的安装。旧版 `at` 转换为 `runAt`；一次性任务只有旧状态明确显示尚未认领才保留未认领，否则保守设为已认领。旧版群日报会在对应群身份与配置均已迁移时进入禁用草案，并开启该群最近三天日报的上下文读取；其他专属任务列为 `unsupported`，不会被跳过后当成已迁移。
+
+旧消息任务若有 `private-reminder` 或 `group-reminder` 来源，草案会保留来源，目标会话类型不匹配时拒绝迁移。旧记录没有可靠创建者时不猜测：本人私聊可查看该私聊迁入提醒；群内按管理员配置的可见范围展示，但未知创建者的提醒不可通过“取消本人提醒”操作取消。原状态和禁用门禁仍须逐项核对。
+
+准备本地输入 JSON，指定旧备份配置、旧备份 scheduler 状态、新配置和按应用 ID 索引的新会话状态的绝对路径。工具直接读取文件，不必手工复制内容；也支持传入相应的内存对象。状态与输出含私人内容，仅放受限本地目录：
+
+```json
+{
+  "sourceConfigPath": "/absolute/private/backup/config/buddy.json",
+  "sourceStatePath": "/absolute/private/backup/.private/scheduler.json",
+  "targetConfigPath": "/absolute/private/staging/config/buddy.json",
+  "targetStatePaths": {"main": "/absolute/private/staging/.private/main/state.json"}
+}
+```
+
+```sh
+node scripts/prepare-july-schedules.mjs /absolute/private/input.json /absolute/private/new-stage.json
+```
+
+目标文件必须不存在。输出包含完整禁用配置草案、各迁移任务的状态片段、原启用状态和源/目标摘要；**不是可直接覆盖生产的备份或自动安装包**。调用者须自行确认来源是停止所有写入后生成且经过恢复验证的一致性备份；输入逐文件检查无法证明跨文件同一时刻。请逐项核对任务内容、时区、原生提及、目标会话、原状态及下一次触发，合并时保留目标已有 scheduler 状态，不覆盖其他任务；未完成核对前保持禁用。
+
+要把草案与目标已有的调度状态合并到新的离线目录，在输入 JSON 中增加 `stagePath` 和 `targetSchedulerPath`（均为绝对路径），然后运行：
+
+```sh
+node scripts/prepare-july-schedules.mjs bundle /absolute/private/input.json /absolute/private/new-bundle
+node scripts/prepare-july-schedules.mjs verify /absolute/private/new-bundle
+```
+
+工具重新读取来源并生成草案进行比较；来源或草案有变化、存在未支持任务、或任务 ID 与目标状态冲突时拒绝生成。合并保留目标已有状态，所有新任务仍禁用并标记待核对。输出含完整配置和状态，须保密；目标目录必须不存在，若生成中断，缺少有效清单的目录不可使用。校验通过也不代表内容已获人工验收、可以启用或能够覆盖现网。
+
+不兼容项须先实现或人工重建，再通过独立验收。启用前须停止旧消费者、确认只有一个应用事件和调度消费者、验证一致性备份和回退方案，并按用户原授权与时区核对 `nextAt`、运行记录和实际投递。不要将已占领、状态未知或错过的一次性任务直接重放。
+
+`group-daily` 使用每群隔离工作区，按任务时区拉取本群及话题历史，生成带消息来源的摘要和待确认线索。获取分页不完整、来源不合法、摘要期间原记录变化或权限撤销时停止；已被人工修改的日报不会覆盖。需要把旧群 `memory/` 文件按群安全迁入新工作区，才能继续读取旧日报。匹配常见凭证格式的消息会被省略，但格式匹配不保证识别全部敏感内容。模型与飞书实际交互、完整备份、真实调度和跨实例单消费者仍须单独验收。
+
+读取飞书历史页时，短暂 DNS、连接错误及指定的服务端临时错误最多重试两次，每次重试前复核群授权；非临时错误不重试。这里仅重试只读请求，不自动重复发送消息或重放未知结果的写入；分页仍未完整取得时不会写日报。
+
+对于旧版个性化群提醒，可在输入 JSON 中按旧任务 ID 提供 `reminderMappings`：包含上次预览提供的 `sourceDigest`（填写为 `expectedSourceDigest`）、原 `app`、`chatId`、该群已配对且列为管理员的 `ownerId`、不含原生 at 标签的 `prompt`，以及属于该群、已在目标状态中识别的人类成员 `mentions`。工具校验旧任务类型、来源、摘要、应用、群和成员；转换后的任务仍禁用，原 cron 与时区不变。将来每次投递前重新验证应用、群、所有者、提醒技能及已识别真人，并实时查询创建者和提及者仍在群内；无法验证则本次不发。正文和身份只存本地输入与输出，不应提交公开仓库。原生提及、实际投递、去重和精确时间窗口仍须在目标环境验收。
+
+特殊周提醒沿用旧脚本的周四 12:00:00 至 12:05:59（新加坡时间）人工或自动执行窗口；自动调度仍遵循超过五分钟不补发的既有规则。新服务在执行前持久认领当天，发生错误或重启后不会再自动重发；旧调度记录中的最后执行日期会带入去重，但缺失记录不能证明飞书未发送，仍须核对实际投递。原任务时区、周几或时间发生变化时，需重新核对原脚本行为，不直接迁入。
+
+### 逐项核对后释放运行门禁
+
+迁移状态 `migration_review` 会阻止自动和手动执行，即使任务被误启用。先停止新服务，确认旧服务已经停止且不会恢复调度，逐项核实原任务、收件人、话题、权限、时区、触发时间和飞书实际投递记录，尤其检查状态不明的发送；未核实不得释放。对每个任务，先在本地准备输入 JSON：`configPath`、`schedulerPath`（均为绝对路径）及任务 `id`，再生成独立核对稿：
+
+```sh
+node scripts/prepare-july-schedules.mjs inspect-review /absolute/private/input.json /absolute/private/review.json
+```
+
+核对稿包含禁用任务、迁移状态、各自摘要和 `confirmed: false`；内容可能涉及私人数据，保持私有。对照原始记录和飞书交付状态核对后，将核对稿的 `confirmed` 改为 `true`，执行：
+
+```sh
+node scripts/prepare-july-schedules.mjs review /absolute/private/review.json /absolute/private/reviewed-scheduler.json
+```
+
+命令会重新读取配置和调度状态，并验证核对稿和来源均与摘要一致；任何变化都必须重新核对。
+
+命令只输出一个新状态草案，不覆盖原文件、不启动任务或启用配置；原先一次性任务的认领状态保留；已认领的迁移一次性任务不能手动重放，未认领任务一旦手动执行会先持久认领，之后不再按原时间重复发送。将草案与当前配置、单消费者切换和回退方案一起重新核验后，才由操作者在服务停止时安装，并逐项启用。核对标记不证明远端实际投递状态，也不能从不一致的实时快照推断迁移已完成。原 bundle 校验适用于未修改的待核对包；核对后的独立状态草案不是原 bundle。

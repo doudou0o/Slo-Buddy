@@ -10,7 +10,7 @@ export function relevantFires(data,w,now){
 }
 export async function californiaWeather(job,{now=new Date(),fetchImpl=weatherFetch,preview=false}={}){
  const w=job.weather,tz=job.timezone||'America/Los_Angeles',date=now.toLocaleDateString('sv-SE',{timeZone:tz}),errors=[];
- const read=url=>fetchWeatherJson(url,{fetchImpl:(u,o)=>fetchImpl(u,{...o,headers:{'User-Agent':'Slo-Buddy personal weather reminders','Accept':'application/json'}})});
+ const read=url=>fetchWeatherJson(url,{fetchImpl:(u,o)=>fetchImpl(u,{...o,headers:{'User-Agent':'EverBuddy personal weather reminders','Accept':'application/json'}})});
  const q=new URLSearchParams({latitude:String(w.latitude),longitude:String(w.longitude),timezone:tz,forecast_days:'1',hourly:'weather_code,precipitation_probability,precipitation,temperature_2m,wind_speed_10m,wind_gusts_10m',daily:'temperature_2m_min,temperature_2m_max'});
  const fireQuery=new URLSearchParams({f:'json',where:"IncidentTypeCategory = 'WF' AND FireOutDateTime IS NULL AND ControlDateTime IS NULL AND ContainmentDateTime IS NULL",geometry:JSON.stringify({x:w.longitude,y:w.latitude,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',distance:String(w.fireRadiusKm),units:'esriSRUnit_Kilometer',outFields:'IncidentName,IncidentTypeCategory,PercentContained,FireOutDateTime,ControlDateTime,ContainmentDateTime,ModifiedOnDateTime_dt',returnGeometry:'true',outSR:'4326',resultRecordCount:'1000'});
  const results=await Promise.allSettled([read('https://api.open-meteo.com/v1/forecast?'+q),read('https://api.weather.gov/alerts/active?point='+w.latitude+','+w.longitude+'&status=actual'),read(FIRE+'?'+fireQuery)]);

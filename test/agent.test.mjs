@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collectResponse } from '../src/agent.mjs';
+test('a privately reviewed draft is never echoed into the group response',async()=>{async function* events(){yield {type:'item.completed',item:{type:'mcp_tool_call',tool:'prepare_group_review',result:{content:[{type:'text',text:JSON.stringify({reviewPending:true})}]}}};yield {type:'item.completed',item:{type:'agent_message',text:'private draft'}};yield {type:'turn.completed'};}const result=await collectResponse(events());assert.equal(result.waitingUser,true);assert.doesNotMatch(result.text,/private draft/);});
 test('returns on completed turn without waiting for process shutdown and closes stream', async () => {
   let closed = false;
   async function* stream() {
@@ -22,3 +23,4 @@ test('reconnect followed by stream end is still failure, never partial success',
 test('unrecognized errors remain fatal',async()=>{async function* stream(){yield {type:'error',message:'authentication failed'};}await assert.rejects(collectResponse(stream()),/authentication failed/);});
 
 test('structured responses exclude preliminary commentary and retain only final schema output',async()=>{async function* events(){yield {type:'item.completed',item:{type:'agent_message',text:'I will query weather.'}};yield {type:'item.completed',item:{type:'agent_message',text:'{"send":true,"text":"result"}'}};yield {type:'turn.completed'};}assert.deepEqual(JSON.parse(await collectResponse(events(),{finalOnly:true})),{send:true,text:'result'});});
+test('composite private review never echoes the draft into the group',async()=>{async function* events(){yield {type:'item.completed',item:{type:'mcp_tool_call',tool:'prepare_group_image_schedule_review',result:{content:[{type:'text',text:JSON.stringify({reviewPending:true})}]}}};yield {type:'item.completed',item:{type:'agent_message',text:'private reminder draft'}};yield {type:'turn.completed'};}const result=await collectResponse(events());assert.equal(result.waitingUser,true);assert.doesNotMatch(result.text,/private reminder draft/);});

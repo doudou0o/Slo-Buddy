@@ -1,5 +1,6 @@
 {
-  "name": "Slo-Buddy",
+  "schemaVersion": 2,
+  "name": "EverBuddy",
   "port": 18343,
   "model": "gpt-6-astra",
   "reasoningEffort": "low",
@@ -23,6 +24,8 @@
       "localFiles": false,
       "documentRead": false,
       "documentWrite": false,
+      "folderDocumentRead": false,
+      "folderDocumentWrite": false,
       "allowedDocuments": [],
       "allowedFolders": [],
       "allowAllDocuments": false,
@@ -34,6 +37,8 @@
       "localFiles": false,
       "documentRead": false,
       "documentWrite": false,
+      "folderDocumentRead": false,
+      "folderDocumentWrite": false,
       "allowedDocuments": [],
       "allowedFolders": [],
       "allowAllDocuments": false,
@@ -61,7 +66,8 @@
         "gustKmh": 61.9,
         "airQuality": true,
         "generateDailyImage": true,
-        "dailyGreeting": false
+        "dailyGreeting": false,
+        "characterDescription": ""
       }
     },
     {
@@ -82,7 +88,8 @@
         "gustKmh": 61.9,
         "airQuality": true,
         "generateDailyImage": true,
-        "dailyGreeting": false
+        "dailyGreeting": false,
+        "characterDescription": ""
       }
     },
     {
@@ -143,5 +150,20 @@
     "speed": 0.9,
     "dailyCharacters": 2000,
     "targets": []
+  },
+  "privateRuntime": {
+    "mode": "local",
+    "workingDirectory": "",
+    "codexPath": "",
+    "contextFiles": [],
+    "restoreDailyHistory": false,
+    "directArchiveDirectory": ""
+  },
+  "groupAccessDefault": "owner",
+  "groupAccess": [],
+  "groupSandbox": {
+    "mode": "container",
+    "image": "everbuddy-member:dev",
+    "dockerHost": ""
   }
 }
