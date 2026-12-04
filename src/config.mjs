@@ -41,6 +41,7 @@ export function validate(c){
   if(g.ownerWorkspaceAccess!==undefined&&typeof g.ownerWorkspaceAccess!=='boolean')throw Error('本人群工作区开关无效');
   if(g.dailyContextEnabled!==undefined&&typeof g.dailyContextEnabled!=='boolean')throw Error('群日报上下文开关无效');
   if(g.timezone!==undefined&&g.timezone!==''&&!validTimeZone(g.timezone))throw Error('群时区无效');
+  if(g.botReplyEnabled!==undefined&&typeof g.botReplyEnabled!=='boolean')throw Error('群机器人互聊开关无效');
   if(g.webSearchEnabled!==undefined&&typeof g.webSearchEnabled!=='boolean')throw Error('群网页搜索开关无效');
   if(g.memberRecurringReminders!==undefined&&typeof g.memberRecurringReminders!=='boolean')throw Error('群成员周期提醒开关无效');
   if(g.memberRecurringReminders===true&&Array.isArray(g.skills)&&!g.skills.includes('reminders'))throw Error('开启群成员周期提醒须同时授权 reminders 技能');

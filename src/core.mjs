@@ -67,7 +67,7 @@ export class Bot {
       try{this.onObserved({message:m,sender});}catch(error){this.log('companionship_observe_failed',{error:error.message});}
     }
     if(m.chat_type==='group'&&sender.sender_type==='user'&&this.store.data.groups?.includes(m.chat_id)){
-      const policy=this.botMessages(),turn=this.store.data.botRounds?.[m.chat_id],mentions=m.mentions||[],created=Number(m.create_time);
+      const policy=this.botMessages(m.chat_id),turn=this.store.data.botRounds?.[m.chat_id],mentions=m.mentions||[],created=Number(m.create_time);
       if(policy?.enabled&&turn?.count>=policy.maxRounds&&Number.isFinite(created)&&created>0&&created+60000>turn.lastAt&&created<=Date.now()+60000&&!(turn.humanResetIds||[]).includes(m.message_id)&&turn.humanResetId!==m.message_id&&mentions.some(x=>x.id?.open_id!==this.botOpenId&&policy.allowlist?.includes(x.id?.open_id))){
         this.store.data.botRounds[m.chat_id]={count:0,lastAt:0,humanResetId:m.message_id,humanResetIds:[...(turn.humanResetIds||[]),m.message_id].slice(-100)};this.store.save();
       }
@@ -83,13 +83,13 @@ export class Bot {
     }
     if (!this.store.claim(m.message_id)) return;
     if(sender.sender_type==='bot'){
-      const policy=this.botMessages(),admitted=admitBot({state:this.store.data,message:m,sender,botOpenId:this.botOpenId,policy});this.store.save();
+      const policy=this.botMessages(m.chat_id),admitted=admitBot({state:this.store.data,message:m,sender,botOpenId:this.botOpenId,policy});this.store.save();
       if(!admitted){
         const turn=this.store.data.botRounds?.[m.chat_id];
         if(policy.enabled&&policy.allowlist.includes(user)&&turn?.count>=policy.maxRounds){
           const snapshot=JSON.stringify(turn);let recovery;
           recovery=Promise.resolve().then(()=>this.freshHumanRequest(m,sender,structuredClone(turn))).then(id=>{
-            const current=this.store.data.botRounds?.[m.chat_id],latest=this.botMessages();
+            const current=this.store.data.botRounds?.[m.chat_id],latest=this.botMessages(m.chat_id);
             if(!id||JSON.stringify(current)!==snapshot||!latest.enabled||!latest.allowlist.includes(user)||!this.store.data.groups?.includes(m.chat_id)||!this.groupAccess({chatId:m.chat_id,senderId:user,senderType:'bot',owner:false})||(current.humanResetIds||[]).includes(id)||current.humanResetId===id)return;
             this.store.data.botRounds[m.chat_id]={count:0,lastAt:0,humanResetId:id,humanResetIds:[...(current.humanResetIds||[]),id].slice(-100)};
             const allowed=admitBot({state:this.store.data,message:m,sender,botOpenId:this.botOpenId,policy:latest});this.store.save();if(allowed)this.enqueue(event);
@@ -246,7 +246,7 @@ export class Bot {
     const timer = setTimeout(() => controller.abort(new Error('任务达到时间上限')), this.timeoutMs);
     const started = Date.now();
     this.log('task_started',{chatId:m.chat_id,topicId:m.thread_id||'',messageId:m.message_id});
-    const checkDeliveryAccess=()=>{if(m.chat_type!=='group'){if(owner&&!isBot&&!(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user)){const error=Error('本人配对授权已撤销，停止执行或投递');error.code='GROUP_ACCESS_REVOKED';throw error}return;}const paired=!isBot&&(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user);const botPolicy=this.botMessages();if(!this.store.data.groups?.includes(m.chat_id)||(owner&&!paired)||(!owner&&this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner:false})!==role)||(isBot&&(!botPolicy.enabled||!botPolicy.allowlist?.includes(user)))){const error=Error('群成员授权已变化，停止执行或投递');error.code='GROUP_ACCESS_REVOKED';throw error}};
+    const checkDeliveryAccess=()=>{if(m.chat_type!=='group'){if(owner&&!isBot&&!(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user)){const error=Error('本人配对授权已撤销，停止执行或投递');error.code='GROUP_ACCESS_REVOKED';throw error}return;}const paired=!isBot&&(this.allowedUsers.length?this.allowedUsers:this.store.data.users).includes(user);const botPolicy=this.botMessages(m.chat_id);if(!this.store.data.groups?.includes(m.chat_id)||(owner&&!paired)||(!owner&&this.groupAccess({chatId:m.chat_id,senderId:user,senderType:sender.sender_type,owner:false})!==role)||(isBot&&(!botPolicy.enabled||!botPolicy.allowlist?.includes(user)))){const error=Error('群成员授权已变化，停止执行或投递');error.code='GROUP_ACCESS_REVOKED';throw error}};
     const progress=new ProgressReporter({send:quotaRetry||isBot?async()=>{}:async text=>{checkDeliveryAccess();return reply(text)},log:this.log});
     // The indicator must never delay inference or prevent a reply.
     const thinking = Promise.resolve().then(() => this.addThinking(m.message_id)).catch(error => {

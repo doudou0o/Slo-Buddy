@@ -19,3 +19,6 @@ export function groupContext(config,appId,chatId){
  const group=config.groupAccess?.find(x=>x.app===appId&&x.chat===chatId);
  return {background:group?.background||'',preferences:group?.preferences||'',defaultFolder:group?.defaultFolder||'',webSearchEnabled:group?.webSearchEnabled===true};
 }
+
+// Group opt-out never overrides the global switch or bot allowlist.
+export function groupBotPolicy(config,appId,chatId){const base=config.botMessages||{enabled:false,allowlist:[],maxRounds:3,cooldownSeconds:10};const group=config.groupAccess?.find(g=>g.app===appId&&g.chat===chatId);return {...base,enabled:base.enabled===true&&group?.botReplyEnabled!==false};}
