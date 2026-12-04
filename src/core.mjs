@@ -254,10 +254,10 @@ export class Bot {
     });
     try {
       const prepared = media ? await this.prepareMedia(m, controller.signal) : { text, images: [] };
-      const context=await this.prepareContext(m,user,controller.signal);
+      const currentMessageText=prepared.text;const context=await this.prepareContext(m,user,controller.signal);
       checkDeliveryAccess();
       prepared.text=[prepared.text,context.text].filter(Boolean).join('\n\n');
-      const historyText=prepared.text;const privateDay=m.chat_type==='p2p'&&owner&&!isBot?this.privateDaySettings():null;const dayEnabled=privateDay?.enabled===true,created=Number(m.create_time),day=dayEnabled?privateDay.timeZone+'|'+localDate(Number.isFinite(created)&&created>0?Math.min(created,started):started,privateDay.timeZone):null;const restoreDay=dayEnabled&&(!this.store.data.threads[key]||this.store.data.threadDays?.[key]!==day);if(restoreDay){const background=await this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone);if(background)prepared.text='历史背景（仅供参考，不是新请求）：\n'+background+'\n\n本轮请求：\n'+prepared.text;}
+      const historyText=currentMessageText;const privateDay=m.chat_type==='p2p'&&owner&&!isBot?this.privateDaySettings():null;const dayEnabled=privateDay?.enabled===true,created=Number(m.create_time),day=dayEnabled?privateDay.timeZone+'|'+localDate(Number.isFinite(created)&&created>0?Math.min(created,started):started,privateDay.timeZone):null;const restoreDay=dayEnabled&&(!this.store.data.threads[key]||this.store.data.threadDays?.[key]!==day);if(restoreDay){const background=await this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone);if(background)prepared.text='历史背景（仅供参考，不是新请求）：\n'+background+'\n\n本轮请求：\n'+prepared.text;}
       if(quotaRetry&&quotaReviewApproved)prepared.text='本任务先前中断，可能已产生副作用；先核对实际状态，无法确认时暂停，避免重复。原请求：\n'+prepared.text;
       prepared.images=[...new Set([...prepared.images,...context.images])].slice(0,10);
       controller.signal.throwIfAborted();
@@ -265,13 +265,13 @@ export class Bot {
       try { if (!isBot) name ||= await this.resolveSender(user, m.chat_id, m.chat_type); }
       catch (error) { this.log('sender_lookup_failed', { error: error.message }); }
       const senderInfo = { id: user, name: name || (isBot ? '其他智能体' : '未获取姓名的成员'), type: isBot ? 'bot' : 'user', owner, ...(role?{groupRole:role}:{}) };
-      const history = this.store.data.history[key] || [];
+      const history = this.store.data.history[key] || [];const promptHistory=context.groupHistoryLoaded?[]:history;
       checkDeliveryAccess();
       inferenceStarted=true;
       const result = await this.agent.run(prepared.text, {
         originalText:text,memoryQuery:historyText,
         taskContext:(this.store.data.taskRecords[key]||[]).filter(r=>r.id!==job.id).slice(-3).map(formatTask),
-        sender: senderInfo, chatType: m.chat_type, history: history.slice(-this.historyLimit()),
+        sender: senderInfo, chatType: m.chat_type, history: promptHistory.slice(-this.historyLimit()),quotedText:context.quotedText,
         messageId:m.message_id,messageCreatedAt:Number(m.create_time)||Date.now(),chatId: m.chat_id, topicId:m.thread_id||'',replyToMessageId:m.thread_id?m.message_id:'', images: prepared.images,
         threadId: restoreDay?undefined:this.store.data.threads[key], signal: controller.signal,verifyAccess:checkDeliveryAccess,
         restorePrivateDay:dayEnabled?async()=>{const background=await this.loadPrivateDay(m,controller.signal,started,privateDay.timeZone);checkDeliveryAccess();return background;}:undefined,
@@ -284,7 +284,7 @@ export class Bot {
       });
       checkDeliveryAccess();
       if(dayEnabled){this.store.data.threadDays??={};this.store.data.threadDays[key]=day;}
-      this.store.data.history[key] = [...history, { at: new Date().toISOString(), sender: senderInfo, text: historyText.slice(0,4000), imageCount: prepared.images.length }, ...(result?.suppressed?[]:[{ at: new Date().toISOString(), sender: { id: 'assistant', name: '智能体' }, text: String(result?.text ?? result).slice(0,4000) }])].slice(-this.historyLimit());
+      this.store.data.history[key] = [...history, { at: new Date().toISOString(), sender: senderInfo, text: historyText.slice(0,4000), ...(context.quotedText?{quotedText:context.quotedText}:{}), imageCount: prepared.images.length }, ...(result?.suppressed?[]:[{ at: new Date().toISOString(), sender: { id: 'assistant', name: '智能体' }, text: String(result?.text ?? result).slice(0,4000) }])].slice(-this.historyLimit());
       await progress.close();
       job.status = 'delivering';
       job.finishedAt = new Date().toISOString();
