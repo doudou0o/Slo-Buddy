@@ -15,6 +15,7 @@ export function initialize(directory=root){
  }
  const settings=validate(JSON.parse(fs.readFileSync(config,'utf8')));
  for(const app of settings.apps){
+  if(app.credentialSource==='keychain')continue;
   const target=path.join(directory,app.credentials);
   if(!fs.existsSync(target)){fs.writeFileSync(target,fs.readFileSync(path.join(directory,'examples/feishu.env.example')),{flag:'wx',mode:0o600});created.push(app.credentials);}
  }
@@ -24,5 +25,5 @@ export function initialize(directory=root){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
  const created=initialize();console.log(created.length?'已创建：\n'+created.join('\n'):'已有配置已保留，没有覆盖任何文件。');
- console.log('下一步：登录 Codex，填写本机 .private/apps/main.env，npm start 后在配置中心连接应用。');
+ console.log('下一步：登录 Codex，配置应用凭证后启动服务，并在配置中心连接应用。');
 }

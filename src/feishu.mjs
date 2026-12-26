@@ -1,4 +1,5 @@
 import {messageDelivery} from './message-delivery.mjs';
+import {incomingScope} from './incoming-scope.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -19,7 +20,7 @@ export function outputFile(root, name) {
   return file;
 }
 export class Feishu {
-  constructor({ appId, appSecret, root, fetchImpl = fetch }) { Object.assign(this, { appId, appSecret, root, fetchImpl }); }
+  constructor({ appId, appSecret, root, scopeApp = 'main', fetchImpl = fetch }) { Object.assign(this, { appId, appSecret, root, scopeApp, fetchImpl }); }
   async token() {
     if (this.expires > Date.now()) return this.accessToken;
     const response = await this.fetchImpl('https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal', {
@@ -107,10 +108,14 @@ export class Feishu {
     const image = message.message_type === 'image';
     const key = image ? body.image_key : body.file_key;
     if (!key) throw new Error('消息缺少附件标识');
-    const data = await this.request(`/im/v1/messages/${encodeURIComponent(message.message_id)}/resources/${encodeURIComponent(key)}?type=${image ? 'image' : 'file'}`, { binary: true });
-    signal?.throwIfAborted();
-    const dir = path.join(this.root, 'artifacts', 'incoming', crypto.createHash('sha256').update(message.chat_id).digest('hex').slice(0, 16));
+    const dir = incomingScope(this.root,this.scopeApp,message.chat_id);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const cacheable=image&&message.chat_type==='group'&&message.message_id;
+    const cache=cacheable?path.join(dir,'group-image-cache-'+crypto.createHash('sha256').update(message.message_id+'\0'+key).digest('hex')+'.bin'):null;
+    let data,fromCache=false;try{data=await this.request(`/im/v1/messages/${encodeURIComponent(message.message_id)}/resources/${encodeURIComponent(key)}?type=${image?'image':'file'}`,{binary:true});}
+    catch(error){signal?.throwIfAborted();if(!cache)throw error;let fd;try{fd=fs.openSync(cache,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);const st=fs.fstatSync(fd);if(!st.isFile()||st.nlink!==1||Date.now()-st.mtimeMs>7200000)throw error;data=fs.readFileSync(fd);fromCache=true;}catch{throw error}finally{if(fd!==undefined)fs.closeSync(fd)}}
+    signal?.throwIfAborted();
+    if(cache&&!fromCache){const tmp=cache+'.'+crypto.randomUUID()+'.tmp';try{fs.writeFileSync(tmp,data,{mode:0o600,flag:'wx'});fs.renameSync(tmp,cache)}catch{/* A failed cache must not hide a successful download. */}finally{try{fs.unlinkSync(tmp)}catch{}}}
     const name = path.basename(body.file_name || 'image.png').replace(/[^\p{L}\p{N}._-]/gu, '_').slice(-100);
     const file = path.join(dir, `${crypto.randomUUID()}-${name}`);
     fs.writeFileSync(file, data, { mode: 0o600, flag: 'wx' });
@@ -169,11 +174,13 @@ export class Feishu {
     const form = new FormData();
     form.set(image ? 'image_type' : 'file_type', image ? 'message' : 'stream');
     if (!image) form.set('file_name', path.basename(file));
-    form.set(image ? 'image' : 'file', new Blob([fs.readFileSync(file)]), path.basename(file));
+    const bytes=fs.readFileSync(file);const {expectedSha256,...messageOptions}=delivery;
+    if(expectedSha256&&crypto.createHash('sha256').update(bytes).digest('hex')!==expectedSha256)throw new Error('审核图片已变化，不能发送');
+    form.set(image ? 'image' : 'file', new Blob([bytes]), path.basename(file));
     const upload = await this.request(`/im/v1/${image ? 'images' : 'files'}`, { method: 'POST', body: form });
     const content = image ? { image_key: upload.image_key } : { file_key: upload.file_key };
-    const request=messageDelivery(chatId,image?'image':'file',content,{...delivery,uuid:crypto.randomUUID()});
+    const request=messageDelivery(chatId,image?'image':'file',content,{...messageOptions,uuid:crypto.randomUUID()});
     const sent=await this.request(request.route,request.options);
-    return { sent: true, message_id: sent.message_id };
+    return { sent: true, message_id: sent.message_id, ...(image?{image_key:upload.image_key}:{file_key:upload.file_key}) };
   }
 }
