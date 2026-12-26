@@ -1,3 +1,6 @@
+import {assessBazi} from './bazi-assessment.mjs';
+import {baziGenerator} from './bazi-model.mjs';
+import {runFortuneReminder} from './fortune-reminder.mjs';
 import {snapshotCutoverActivity} from './cutover-buffer.mjs';
 import {shouldRotatePrivateThread} from './session-compaction.mjs';
 import {isImmediateReviewReply} from './review-short-context.mjs';
@@ -182,6 +185,7 @@ const scheduler=new Scheduler({dir:privateDir,
  if(job.chatSchedule&&!a.store.data.users.includes(job.chatSchedule.senderId))throw Error('任务创建者已无所有者授权');
  const authorizeRecurring=()=>{const context={config:loadConfig(),store:a.store.data};authorizeRecurringReminder(job,context);authorizeMigratedGroupReminder(job,context);};if(job.reminder?.recurring||job.reminder?.explicitMentions||job.migrationGuard){authorizeRecurring();await verifyRecurringMembers(job,{api:a.api,authorize:authorizeRecurring});}
  if(job.topicId)scheduledApi(a,job);
+ if(job.type==='bazi-daily'){if(job.topicId||!a.store.data.groups?.includes(job.chatId))throw Error('日运提醒目标群未授权');if(!a.store.data.users.includes(job.ownerId))throw Error('日运档案所有者已解除配对');return runFortuneReminder(job,{root,api:a.api,authorized:()=>legacyLeaseHeld()&&loadConfig().schedules.some(j=>j.enabled&&j.id===job.id&&j.app===job.app&&j.type===job.type&&j.chatId===job.chatId&&j.ownerId===job.ownerId)&&apps.get(job.app)===a&&a.store.data.groups?.includes(job.chatId)&&a.store.data.users.includes(job.ownerId)&&loadConfig().apps.some(x=>x.id===job.app&&x.enabled),evaluate:(profile,{date})=>assessBazi(profile,{root,date,generate:request=>serial(job.app+':bazi-private',()=>baziGenerator(job.app)(request))})});}
  if(job.type==='group-daily'){
   const initial=loadConfig(),initialWorkspace=groupWorkspaceBinding(initial,job.app,job.chatId,{appRoot:root}),initialSenderPolicy=JSON.stringify([initial.name,initial.groupAccess?.find(g=>g.app===job.app&&g.chat===job.chatId)?.dailySenderPolicy]);
   const authorize=()=>{const live=loadConfig();authorizeGroupDaily(job,{app:a,apps,config:live});if(groupWorkspaceBinding(live,job.app,job.chatId,{appRoot:root})!==initialWorkspace)throw Error('群工作目录绑定已变化');if(JSON.stringify([live.name,live.groupAccess?.find(g=>g.app===job.app&&g.chat===job.chatId)?.dailySenderPolicy])!==initialSenderPolicy)throw Error('群日报发送者映射已变化')};
