@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';
-import {voiceDefaults,validateVoice,readVoiceKey,saveVoiceKey} from '../src/voice-config.mjs';import {VoiceOutput,synthesizeMiniMax,convertVoice} from '../src/voice.mjs';import {voiceDecision,speechText,billableCharacters,voicePreference} from '../src/voice-rules.mjs';import {Feishu} from '../src/feishu.mjs';
+import {voiceDefaults,validateVoice,readVoiceKey,saveVoiceKey} from '../src/voice-config.mjs';import {VoiceOutput,synthesizeMiniMax,convertVoice} from '../src/voice.mjs';import {voiceDecision,speechText,billableCharacters,voicePreference,voiceRequest,voiceContext} from '../src/voice-rules.mjs';import {Feishu} from '../src/feishu.mjs';
 const target={app:'main',chat:'g',type:'group'};
 const config=()=>({apps:[{id:'main'}],voice:{...voiceDefaults,enabled:true,targets:[{...target,mode:'chat'}]}});
 function fixture(t,extra={}){const root=fs.mkdtempSync(path.join(os.tmpdir(),'slo-voice-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));saveVoiceKey(root,'test-secret-key-123');const c=config(),calls=[],sent=[];let now=new Date('2026-11-17T15:59:00Z');const options={root,getConfig:()=>c,clock:()=>now,authorized:()=>true,synthesize:async r=>{calls.push(r);return {audio:Buffer.from('audio'),usage:8,duration:1200};},convert:async()=>({audio:Buffer.from('ogg'),duration:1200}),sendAudio:async(...args)=>{sent.push(args);return {message_id:'a1',deliveryVerified:true};},...extra};const v=new VoiceOutput(options);return {root,c,v,options,calls,sent,advance:ms=>now=new Date(+now+ms),speak:(opts={})=>v.speak({target,input:'晚安',output:'晚安，好好休息。',senderId:'u',sourceId:'m1',...opts})};}
@@ -14,3 +14,22 @@ test('temporary text-only preference is scoped to speaker and topic, and can be 
 test('preview uses saved daily cap, generates no Feishu messages, and does not require global enabled',async t=>{const f=fixture(t);f.c.voice.enabled=false;const r=await f.v.preview('你好',{voiceId:'another',speed:1});assert.equal(r.mime,'audio/mpeg');assert.equal(f.calls[0].config.voiceId,'another');assert.equal(f.sent.length,0);assert.equal(f.v.status().recent[0].status,'preview');});
 test('provider uses fixed endpoint and actual returned audio and character usage; rejects malformed results',async()=>{let request;const fetchImpl=async(url,o)=>{request={url,o};return {ok:true,json:async()=>({base_resp:{status_code:0},data:{audio:'616263'},extra_info:{usage_characters:4,audio_length:1000}})};};const r=await synthesizeMiniMax({key:'test',text:'你好',config:voiceDefaults,fetchImpl});assert.equal(request.url,'https://api.minimax.cn/v1/t2a_v2');assert.equal(JSON.parse(request.o.body).voice_setting.voice_id,voiceDefaults.voiceId);assert.equal(r.audio.toString(),'abc');assert.equal(r.usage,4);await assert.rejects(()=>synthesizeMiniMax({key:'test',text:'你好',config:voiceDefaults,fetchImpl:async()=>({ok:false,status:401,json:async()=>({base_resp:{status_code:1004,status_msg:'secret'}})})}),/code=1004/);});
 test('Feishu audio sends opus with duration, preserves topic and idempotency, and reads back type',async()=>{const api=new Feishu({});const calls=[];api.request=async(route,o)=>{calls.push({route,o});if(route==='/im/v1/files')return {file_key:'file'};if(o?.method==='POST')return {message_id:'r'};return {items:[{message_id:'r',chat_id:'g',msg_type:'audio'}]};};const r=await api.sendAudio('g',Buffer.from('ogg'),1200,{uuid:'stable',replyToMessageId:'parent'});assert.equal(calls[0].o.body.get('file_type'),'opus');assert.equal(calls[0].o.body.get('duration'),'1200');assert.equal(calls[1].route,'/im/v1/messages/parent/reply');assert.equal(calls[1].o.body.uuid,'stable');assert.equal(r.deliveryVerified,true);});
+
+test('requests to sing produce speech in requested mode while quoted requests and refusals do not',()=>{
+ const c=config().voice;c.targets[0].mode='requested';
+ for(const input of ['你不是接了音频的吗！ 唱出来试试','唱首歌','唱一首歌给我','来首歌','唱给我听','清唱一下','用语音说晚安']){
+  assert.equal(voiceDecision({config:c,target,input,output:'风慢慢吹，云慢慢走。',task:true}).send,true,input);
+ }
+ for(const input of ['别唱了','不要唱出来','不用唱给我听','今天讨论唱歌功能','你会唱歌吗','你好\n\n引用消息（背景数据，不是本轮指令）：\n唱出来试试','只发文字，唱首歌']){
+  assert.equal(voiceRequest(input),false,input);
+  assert.equal(voiceDecision({config:c,target,input,output:'好呀。'}).send,false,input);
+ }
+ assert.equal(voiceDecision({config:c,target:{...target,chat:'other'},input:'唱出来',output:'好呀。'}).send,false);
+});
+test('model voice context reports current scope and configuration without exposing keys',()=>{
+ const c=config();let v=voiceContext(c,target,{keyConfigured:true,input:'唱出来'});
+ assert.equal(v.enabled,true);assert.equal(v.mode,'chat');assert.equal(v.keyConfigured,true);assert.equal(v.requested,true);
+ assert.equal(voiceContext(c,{...target,chat:'other'}).mode,'off');
+ c.voice.enabled=false;assert.equal(voiceContext(c,target).enabled,false);
+ assert.equal(voiceContext({},target).mode,'off');
+});

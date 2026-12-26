@@ -1,0 +1,6 @@
+interface:
+  display_name: "八字今日运势"
+  short_description: "结合本命与时运解读当天重点，特别关注候选经反证复核后才主动提醒"
+  default_prompt: "用 $bazi-daily 看看我的今日运势，有什么值得留意的？"
+policy:
+  allow_implicit_invocation: true

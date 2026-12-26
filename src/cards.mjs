@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';import {messageDelivery} from './message-delivery.mjs';
+import {handleNewsRadarFeedback} from './news-radar-feedback.mjs';
 export function buildCard({title,body,choices=[],input=false},id){
  const elements=[{tag:'div',text:{tag:'lark_md',content:body}}];
  if(choices.length&&!input)elements.push({tag:'action',actions:choices.map((label,index)=>({tag:'button',text:{tag:'plain_text',content:label},type:'default',value:{buddy_card:id,choice:index}}))});
@@ -7,7 +8,7 @@ export function buildCard({title,body,choices=[],input=false},id){
  return {config:{wide_screen_mode:true},header:{title:{tag:'plain_text',content:title},template:'green'},elements};
 }
 export class Cards {
- constructor({store,api,bot}){Object.assign(this,{store,api,bot});}
+ constructor({store,api,bot,newsRadar}){Object.assign(this,{store,api,bot,newsRadar});}
  async send(context,args){
   if(typeof args.title!=='string'||!args.title.trim()||args.title.length>80||typeof args.body!=='string'||!args.body.trim()||args.body.length>6000||!Array.isArray(args.choices)||args.choices.length>6||args.choices.some(x=>typeof x!=='string'||!x.trim()||x.length>80))throw Error('卡片标题、内容或选项无效');
   if(context.senderId===undefined||context.senderType==='bot')throw Error('交互卡片需绑定真人请求');
@@ -17,7 +18,8 @@ export class Cards {
   this.store.data.cards[id]={...args,user:context.senderId,chat:scope.chat,topic:scope.topic,source:context.sourceId,messageId:result.message_id,at:Date.now(),status:'pending'};this.store.save();
   return {sent:true,waiting_user:Boolean(args.choices.length||args.input),message_id:result.message_id};
  }
- handle(raw){const event=raw.event||raw,value=event.action?.value||{},card=this.store.data.cards?.[value.buddy_card];const fail=content=>({toast:{type:'error',content}});
+ handle(raw){const radar=handleNewsRadarFeedback(raw,{settings:this.newsRadar,users:this.store.data.users});if(radar)return radar;
+  const event=raw.event||raw,value=event.action?.value||{},card=this.store.data.cards?.[value.buddy_card];const fail=content=>({toast:{type:'error',content}});
   if(!card||card.status!=='pending'||Date.now()-card.at>86400000)return fail('这张卡片已处理或已过期');
   if(event.operator?.open_id!==card.user||event.context?.open_chat_id!==card.chat||event.context?.open_message_id!==card.messageId)return fail('只能由原提问者在原会话中填写');
   let answer;

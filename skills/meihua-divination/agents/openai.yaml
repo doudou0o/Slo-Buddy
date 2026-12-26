@@ -1,0 +1,6 @@
+interface:
+  display_name: "梅花易数"
+  short_description: "按当前时间或用户报数起卦，计算本互变卦、体用并讨论事情如何处理"
+  default_prompt: "用 $meihua-divination，我们起一卦，看看这件事怎么处理。"
+policy:
+  allow_implicit_invocation: true

@@ -1,4 +1,5 @@
 import {voiceConfig,validateVoice,saveVoiceKey} from './voice-config.mjs';
+import {DesktopTasks} from './desktop-tasks.mjs';
 import {importHistoricalClues} from './companionship-import.mjs';
 import {companionshipConfig,companionshipDefaults} from './companionship-config.mjs';
 import {scheduledAction} from './chat-schedules.mjs';
@@ -12,6 +13,7 @@ import {loadMemory,saveMemory} from './memory.mjs';
 import {mentionTargets} from './mentions.mjs';
 export function startCenter({browserAction,apps,scheduler,manageApp,brokerToken,sendMention,memory,memoryRequests=new Map(),companionship,voiceOutput,sendCard,loadConfig=readConfig,saveConfig=writeConfig,port=loadConfig().port}){
  const token=crypto.randomBytes(24).toString('hex');
+ const desktopTasks = new DesktopTasks(root);
  const voiceChatNames=new Map();
  async function voiceTargets(){
   const targets=[];
@@ -36,6 +38,13 @@ export function startCenter({browserAction,apps,scheduler,manageApp,brokerToken,
    if(req.method==='POST'){
     if(req.url==='/internal/schedules'){if(!brokerToken||req.headers['x-buddy-capability']!==brokerToken)throw Error('工具来源验证失败');let body='';for await(const chunk of req){body+=chunk;if(body.length>20000)throw Error('请求过大');}const v=JSON.parse(body),context=memoryRequests.get(v.context);if(!context)throw Error('定时任务请求已失效或未授权');const app=apps.get(context.scope.app);if(!app)throw Error('应用未连接');json(scheduledAction({context,action:v.action,args:v.args,load:loadConfig,save:saveConfig,state:scheduler.state,targets:mentionTargets(app.store.data,context.scope.chat)}));return;}
     if(req.url==='/internal/reminders'){if(!brokerToken||req.headers['x-buddy-capability']!==brokerToken)throw Error('工具来源验证失败');let body='';for await(const chunk of req){body+=chunk;if(body.length>10000)throw Error('请求过大');}const v=JSON.parse(body),context=memoryRequests.get(v.context);if(!context)throw Error('提醒请求已失效或未授权');json(reminderAction({context,action:v.action,args:v.args,load:loadConfig,save:saveConfig,state:scheduler.state}));return;}
+    if(req.url==='/internal/desktop-task'){
+     if(!brokerToken||req.headers['x-buddy-capability']!==brokerToken)throw Error('工具来源验证失败');
+     let body='';for await(const chunk of req){body+=chunk;if(body.length>30000)throw Error('请求过大');}
+     const v=JSON.parse(body),context=memoryRequests.get(v.context);
+     if(!context)throw Error('桌面请求已失效');
+     json(await desktopTasks.run(context,v.action,v.args||{}));return;
+    }
     if(req.url==='/internal/browser'){if(!brokerToken||req.headers['x-buddy-capability']!==brokerToken)throw Error('工具来源验证失败');let body='';for await(const chunk of req){body+=chunk;if(body.length>30000)throw Error('请求过大');}const v=JSON.parse(body),context=memoryRequests.get(v.context);if(!context)throw Error('浏览器请求已失效');json(await browserAction(context,v.args));return;}
     if(req.url==='/internal/task-event'){if(!brokerToken||req.headers['x-buddy-capability']!==brokerToken)throw Error('工具来源验证失败');let body='';for await(const chunk of req){body+=chunk;if(body.length>10000)throw Error('请求过大');}const v=JSON.parse(body),context=memoryRequests.get(v.context);if(!context?.recordTask)throw Error('任务上下文已失效');context.recordTask(v.event);json({ok:true});return;}
     if(req.url==='/internal/response'){if(!brokerToken||req.headers['x-buddy-capability']!==brokerToken)throw Error('工具来源验证失败');let body='';for await(const chunk of req){body+=chunk;if(body.length>30000)throw Error('请求过大');}const v=JSON.parse(body),context=memoryRequests.get(v.context);if(!context)throw Error('请求已失效或未授权');if(v.action==='card')json(await sendCard(context,v.args));else if(v.action==='progress'){if(typeof v.args?.text!=='string'||v.args.text.length>300||!v.args.text.trim())throw Error('进度文本无效');json(await context.reportProgress(v.args.text));}else throw Error('未知响应操作');return;}

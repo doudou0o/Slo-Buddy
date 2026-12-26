@@ -17,3 +17,8 @@ test('optional knowledge seed initializes only background knowledge and never ov
  const seed={private:'',shared:'# 群成员描述\n- 示例成员：喜欢运动。'};fs.writeFileSync(path.join(dir,'examples/background-knowledge.json'),JSON.stringify(seed));assert.equal(initialize(dir).length,3);const file=path.join(dir,'.private/memory.json');assert.deepEqual(JSON.parse(fs.readFileSync(file)),seed);const config=JSON.parse(fs.readFileSync(path.join(dir,'config/buddy.json')));assert.deepEqual(config.botMessages.allowlist,[]);
  fs.writeFileSync(file,JSON.stringify({private:'my own notes',shared:'edited knowledge'}));initialize(dir);assert.equal(JSON.parse(fs.readFileSync(file)).shared,'edited knowledge');
 });
+
+test('shared skills can ship calculators, references and UI metadata without allowing private profiles',()=>{
+ for(const file of ['skills/meihua-divination/scripts/cast.mjs','skills/bazi-daily/scripts/daily.mjs','skills/bazi-daily/references/rules.md','skills/bazi-daily/agents/openai.yaml'])assert.doesNotThrow(()=>assertPublishable(file,'public skill content'));
+ for(const file of ['skills/bazi-daily/profile.json','skills/bazi-daily/scripts/key.env','skills/bazi-daily/references/profile.json','skills/bazi-daily/agents/secrets.yaml'])assert.throws(()=>assertPublishable(file,'private'));
+});

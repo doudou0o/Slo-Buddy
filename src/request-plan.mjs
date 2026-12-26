@@ -42,7 +42,7 @@ export class RequestPlan {
   if(this.plan.steps.some(s=>s.executor==='unclear'||s.status==='waiting_user')) throw Error('本轮有待澄清事项，先向用户确认，不能猜测执行归属');
   const step=this.plan.steps.find(s=>s.id===id);
   if(!step || step.status!=='pending' || step.kind!=='action') throw Error('请提供当前计划中待执行动作的task_step_id');
-  if(step.executor==='other' && name!=='mention_group') throw Error('此项是委托他人，不能由Slo代为执行；需用户确认后重新发起');
+  if(step.executor==='other' && !['mention_group','submit_desktop_task'].includes(name)) throw Error('此项是委托他人，不能由Slo代为执行；需用户确认后重新发起');
   this.hasEffects=true;
  }
  async observe(event, stepId) {
@@ -65,7 +65,7 @@ export class RequestPlan {
    if(step.executor==='unclear') throw Error('尚未确认执行归属');
    if((step.executor==='other')!==(status==='delegated')) throw Error('已转交不等于对方已执行，请使用delegated');
    if(step.kind==='action' && (!ops.length || ops.some(o=>o.status!=='succeeded'||o.verification==='unverified'))) throw Error('缺少成功的工具证据或交付待核查，不能标记完成');
-   if(status==='delegated' && !ops.some(o=>o.name==='mention_group'&&o.status==='succeeded')) throw Error('没有成功发送委托的证据');
+   if(status==='delegated' && !ops.some(o=>['mention_group','submit_desktop_task'].includes(o.name)&&o.status==='succeeded')) throw Error('没有成功发送委托的证据');
   }
   const updated={...step,status,reason};
   const plan={...this.plan,steps:this.plan.steps.map(s=>s===step?updated:s)};
